@@ -27,7 +27,7 @@ endef
 .PHONY: help all smoke ingest prepare rdd sql streaming stream \
         features classify cluster tune figures timings \
         live-train live-calibrate live-demo live-demo-offline \
-        diagrams report ppt report-a2 ppt-a2 docs clean-derived
+        diagrams report ppt report-a2 ppt-a2 ppt-project docs clean-derived
 
 help:
 	@awk 'BEGIN{FS=":.*## "} \
@@ -100,7 +100,10 @@ report-a2: ## Assignment 2 report (.docx + .pdf)
 ppt-a2: ## Assignment 2 deck (.pptx + .pdf)
 	$(RUN) src/reporting/make_ppt_a2.py
 	$(call to_pdf,reports/Assignment2_Spark_Analytics.pptx)
-docs: diagrams report ppt report-a2 ppt-a2 ## rebuild every figure, report and deck
+ppt-project: ## whole-project story deck, all three stages (.pptx + .pdf)
+	$(RUN) src/reporting/make_ppt_project.py
+	$(call to_pdf,reports/Wikimedia_Bot_Detection_Full_Project.pptx)
+docs: diagrams report ppt report-a2 ppt-a2 ppt-project ## rebuild every figure, report and deck
 
 ##@ Housekeeping
 clean-derived: ## DELETE processed data AND committed metrics/figures (needs `make all` after)
