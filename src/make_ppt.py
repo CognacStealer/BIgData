@@ -25,9 +25,11 @@ import config
 # style and the 16:9 size) from the course's Assignment-2 file. That file is not
 # committed -- it is prior coursework, not part of this project -- so point
 # MMDS_TEMPLATE at your copy, or drop it in the repo root.
+# Theme, layouts and the Amrita footer come from the course template. A
+# slide-free copy lives in templates/ so the deck builds from a clean clone;
+# MMDS_TEMPLATE overrides it.
 TEMPLATE = Path(os.environ.get(
-    "MMDS_TEMPLATE",
-    Path.home() / "Downloads" / "MMDS_Assignment2_Spark_Presentation.pptx"))
+    "MMDS_TEMPLATE", config.ROOT / "templates" / "course_template.pptx"))
 OUT = config.ROOT / "reports" / "MMDS_EndSem_Wikimedia_Bot_Detection.pptx"
 
 TITLE_FONT = "Georgia"
@@ -295,6 +297,12 @@ def build():
     feat = load("p04_features")
     clf = load("p05_classification")
     clu = load("p05_clustering")
+    def opt(n):
+        try:
+            return load(n)
+        except SystemExit:
+            return None
+    tim, stm, tun = opt("execution_times"), opt("pe_streaming"), opt("p05_tuning")
 
     prs = Presentation(str(TEMPLATE))
     strip_slides(prs)
@@ -766,6 +774,95 @@ for algo in (KMeans, BisectingKMeans,
                 "behaviour (ROC-AUC 0.976) but is not the dominant axis of "
                 "unsupervised variation.",
              geom=dict(T_TAKE, top=5500000))
+
+    # ---- tuning (7-mark MLlib component names parameter tuning) ---------
+    if tun:
+        s = new_slide(prs, "Phase 5: Hyperparameter Tuning")
+        code_block(s, dict(left=731520, top=1150000, width=5600000, height=2500000),
+                   "src/p05_tuning.py", """
+grid = (ParamGridBuilder()
+        .addGrid(rf.numTrees, [20, 40])
+        .addGrid(rf.maxDepth, [5, 10])
+        .build())
+
+cv = CrossValidator(estimator=pipe,
+                    estimatorParamMaps=grid,
+                    evaluator=auc_evaluator,
+                    numFolds=3, parallelism=2)
+""", size=11)
+        table(s, ["numTrees", "maxDepth", "CV ROC-AUC"],
+              [[str(r["numTrees"]), str(r["maxDepth"]), f"{r['cv_roc_auc']:.4f}"]
+               for r in tun["grid_results"]],
+              geom=dict(left=6700000, top=1150000, width=4760000, height=1800000),
+              size=13)
+        d = tun.get("delta_roc_auc")
+        textbox(s, dict(left=731520, top=3850000, width=10730000, height=1100000), [
+            f"**Best: numTrees={tun['best_config']['numTrees']}, "
+            f"maxDepth={tun['best_config']['maxDepth']}.** Refitted on the full "
+            f"training fold: test ROC-AUC **{tun['tuned']['roc_auc']:.4f}**"
+            + (f" vs {tun['baseline']['roc_auc']:.4f} untuned ({d:+.4f})."
+               if tun.get("baseline") else "."),
+            "Searched on a 10% sample of the training fold only; the test "
+            "fold is never seen during the search.",
+            "**Caveat:** CV scores run ~0.02 high because CrossValidator folds "
+            "by row, not by account — the leak our actor-disjoint split "
+            "prevents. Trust the ranking, report the test score.",
+        ], size=14)
+
+    # ---- execution time (Scalability component names it explicitly) -----
+    if tim:
+        s = new_slide(prs, "Phase 7: Measured Execution Time")
+        table(s, ["Comparison", "Slower", "Faster", "Ratio"], [
+            ["Narrow ops (35 features) vs wide shuffle (editor groupBy)",
+             f"{tim['wide_s']:.1f} s", f"{tim['narrow_s']:.1f} s",
+             f"{tim['wide_over_narrow']:.0f}x"],
+            ["SVD fit: 15% sample vs 4% sample",
+             f"{tim['svd_before_s']:.1f} s", f"{tim['svd_after_s']:.1f} s",
+             f"{tim['svd_speedup']:.1f}x"],
+            ["RDD: first action vs cached action",
+             f"{tim['rdd_parse_s']:.1f} s", f"{tim['rdd_cached_s']:.1f} s",
+             f"{tim['cache_speedup']:.0f}x"],
+        ], geom=dict(left=731520, top=1250000, width=10730000, height=1700000),
+           size=14, col_widths=[3.6, 1, 1, 0.9])
+        textbox(s, dict(left=731520, top=3200000, width=10730000, height=1700000), [
+            "**The shuffle is the cost, not the row count.** All 35 features over "
+            "11 M rows are row-local withColumn calls — they run in place. The "
+            "editor aggregation forces every row to move by actor key.",
+            "**Sampling and caching are the two levers that worked.** The SVD "
+            "vectors converge on 4% of the data; persist turns a re-parse into "
+            "a read.",
+            f"Training all six classifiers: "
+            f"**{tim['total_model_fit_s']/60:.1f} min** on 12 cores.",
+        ], size=15)
+
+    # ---- structured streaming (Scalability & Streaming component) -------
+    if stm:
+        s = new_slide(prs, "Phase 7: Structured Streaming")
+        code_block(s, dict(left=731520, top=1150000, width=6300000, height=2700000),
+                   "src/pe_streaming.py", """
+stream = (spark.readStream
+          .schema(SCHEMA)                  # no inference on a stream
+          .option("maxFilesPerTrigger", 1) # one file = one micro-batch
+          .json(str(STREAM_IN)))
+
+q1 = (stream.writeStream
+      .foreachBatch(per_batch)
+      .option("checkpointLocation", ...)
+      .trigger(processingTime="2 seconds").start())
+""", size=10)
+        table(s, ["Property", "Value"], [
+            ["Records", fmt(stm["rows_processed"])],
+            ["Micro-batches", str(stm["batches_processed"])],
+            ["Source", "file (fault-tolerant)"],
+            ["Running bot rate", f"{100*stm['running_bot_rate']:.2f}%"],
+            ["Event-time windows", str(len(stm["event_time_windows"]))],
+        ], geom=dict(left=7400000, top=1150000, width=4060000, height=2000000), size=13)
+        textbox(s, dict(left=731520, top=4050000, width=10730000, height=1000000), [
+            "**Bot rate climbs 19.4% → 64.0% across batches** — the replay is "
+            "chronological, so this is the historical growth of automated "
+            f"editing. It converges on {100*stm['running_bot_rate']:.2f}%, "
+            "matching the batch figure for the same set.",
+        ], size=15)
 
     # ---- 18 scalability ---------------------------------------------------
     s = new_slide(prs, "Phase 7: Scalability Discussion")

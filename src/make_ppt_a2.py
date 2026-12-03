@@ -29,9 +29,11 @@ import config
 # style and the 16:9 size) from the course's Assignment-2 file. That file is not
 # committed -- it is prior coursework, not part of this project -- so point
 # MMDS_TEMPLATE at your copy, or drop it in the repo root.
+# Theme, layouts and the Amrita footer come from the course template. A
+# slide-free copy lives in templates/ so the deck builds from a clean clone;
+# MMDS_TEMPLATE overrides it.
 TEMPLATE = Path(os.environ.get(
-    "MMDS_TEMPLATE",
-    Path.home() / "Downloads" / "MMDS_Assignment2_Spark_Presentation.pptx"))
+    "MMDS_TEMPLATE", config.ROOT / "templates" / "course_template.pptx"))
 OUT = config.ROOT / "reports" / "Assignment2_Spark_Analytics.pptx"
 
 TITLE_FONT = "Georgia"

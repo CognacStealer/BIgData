@@ -1,0 +1,112 @@
+{
+  "stages": [
+    {
+      "phase": "Ingest",
+      "step": "write parquet",
+      "seconds": 102.1,
+      "note": "bz2 TSV -> Parquet, 11 M rows"
+    },
+    {
+      "phase": "Prepare",
+      "step": "deduplicate on revision_id",
+      "seconds": 3.6,
+      "note": "dropDuplicates on 11 M rows"
+    },
+    {
+      "phase": "Prepare",
+      "step": "write prepared parquet",
+      "seconds": 58.7,
+      "note": "write cleaned table"
+    },
+    {
+      "phase": "Features",
+      "step": "edit-level features",
+      "seconds": 1.2,
+      "note": "35 columns, narrow ops, no shuffle"
+    },
+    {
+      "phase": "Features",
+      "step": "editor-level aggregation",
+      "seconds": 77.4,
+      "note": "groupBy + window: full shuffle"
+    },
+    {
+      "phase": "Features",
+      "step": "comment TF-IDF + SVD",
+      "seconds": 1291.6,
+      "note": "SVD fit on 15% sample (first version)"
+    },
+    {
+      "phase": "Features",
+      "step": "comment TF-IDF + SVD",
+      "seconds": 319.2,
+      "note": "SVD fit on 4% sample (fixed)"
+    },
+    {
+      "phase": "RDD",
+      "step": "count revisions (forces the parse)",
+      "seconds": 68.9,
+      "note": "first action: decompress + parse"
+    },
+    {
+      "phase": "RDD",
+      "step": "edits per namespace",
+      "seconds": 3.0,
+      "note": "reduceByKey off persisted RDD"
+    },
+    {
+      "phase": "RDD",
+      "step": "comment word count (flatMap)",
+      "seconds": 16.1,
+      "note": "flatMap over 51.7 M tokens"
+    },
+    {
+      "phase": "SQL",
+      "step": "DataFrame groupBy namespace",
+      "seconds": 1.0,
+      "note": "DataFrame API"
+    },
+    {
+      "phase": "SQL",
+      "step": "Spark SQL groupBy namespace (same query)",
+      "seconds": 0.7,
+      "note": "same query in Spark SQL"
+    }
+  ],
+  "model_fits": [
+    {
+      "model": "logistic_regression__structural",
+      "seconds": 123.0
+    },
+    {
+      "model": "random_forest__structural",
+      "seconds": 404.4
+    },
+    {
+      "model": "gbt__structural",
+      "seconds": 446.2
+    },
+    {
+      "model": "logistic_regression__full",
+      "seconds": 146.0
+    },
+    {
+      "model": "random_forest__full",
+      "seconds": 476.6
+    },
+    {
+      "model": "gbt__full",
+      "seconds": 806.5
+    }
+  ],
+  "svd_speedup": 4.046365914786968,
+  "svd_before_s": 1291.6,
+  "svd_after_s": 319.2,
+  "narrow_s": 1.2,
+  "wide_s": 77.4,
+  "wide_over_narrow": 64.50000000000001,
+  "rdd_parse_s": 68.9,
+  "rdd_cached_s": 3.0,
+  "cache_speedup": 22.96666666666667,
+  "total_model_fit_s": 2402.7
+}

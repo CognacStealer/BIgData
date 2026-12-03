@@ -21,6 +21,8 @@ const OUT = path.join(ROOT, "reports", "MMDS_EndSem_Report.docx");
 const j = (n) => JSON.parse(fs.readFileSync(path.join(M, `${n}.json`), "utf8"));
 const ing = j("p00_ingest"), prep = j("p03_prepare"), feat = j("p04_features");
 const clf = j("p05_classification"), clu = j("p05_clustering");
+const jOpt = (n) => { try { return j(n); } catch (e) { return null; } };
+const tim = jOpt("execution_times"), stm = jOpt("pe_streaming"), tun = jOpt("p05_tuning");
 
 const N = (x) => Number(x).toLocaleString("en-US");
 const pct = (x, d = 2) => `${(100 * x).toFixed(d)}%`;
@@ -33,7 +35,7 @@ const CONTENT_W = 12240 - 1296 - 1296;            // 0.9" margins -> 9648 DXA
 
 const p = (text, opts = {}) => new Paragraph({
   alignment: opts.align || AlignmentType.JUSTIFIED,
-  spacing: { after: opts.after ?? 100, line: opts.line ?? 248 },
+  spacing: { after: opts.after ?? 90, line: opts.line ?? 238 },
   indent: opts.indent,
   children: inline(text, opts),
 });
@@ -50,7 +52,7 @@ function inline(text, opts = {}) {
     if (m.index > last) out.push(run(text.slice(last, m.index), opts));
     const tok = m[0];
     if (tok.startsWith("**")) out.push(run(tok.slice(2, -2), { ...opts, bold: true }));
-    else if (tok.startsWith("`")) out.push(run(tok.slice(1, -1), { ...opts, font: MONO, size: (opts.size || 21) - 2 }));
+    else if (tok.startsWith("`")) out.push(run(tok.slice(1, -1), { ...opts, font: MONO, size: (opts.size || 20) - 2 }));
     else out.push(run(tok.slice(1, -1), { ...opts, italics: true }));
     last = re.lastIndex;
   }
@@ -58,7 +60,7 @@ function inline(text, opts = {}) {
   return out;
 }
 const run = (t, o = {}) => new TextRun({
-  text: t, font: o.font || BODY, size: o.size || 21,
+  text: t, font: o.font || BODY, size: o.size || 20,
   bold: o.bold || false, italics: o.italics || false, color: o.color,
 });
 
@@ -73,7 +75,7 @@ const h2 = (t) => h(t, HeadingLevel.HEADING_2);
 const bullets = (items) => items.map((t) => new Paragraph({
   numbering: { reference: "bul", level: 0 },
   alignment: AlignmentType.JUSTIFIED,
-  spacing: { after: 70, line: 248 },
+  spacing: { after: 60, line: 238 },
   children: inline(t),
 }));
 
@@ -421,7 +423,7 @@ children.push(p(
 children.push(p(
   `The decomposition is fitted on a 4% sample of records rather than the full corpus. The right singular vectors converge with far fewer rows than are available, and fitting on 15% of 11 million records took 21.5 minutes against a few minutes at 4%; the projection is nonetheless applied to all ${N(prep.rows_final)} rows. The leading singular values are ${feat.singular_values.slice(0, 6).map((v) => v.toFixed(0)).join(", ")}.`
 ));
-children.push(...figure("svd_spectrum.png", `Figure 1. Singular value spectrum of the comment TF-IDF matrix (left) and cumulative energy captured by successive components (right). The spectrum decays smoothly rather than exhibiting a sharp elbow, indicating that comment vocabulary has no small set of dominant directions; ${feat.svd_k} components were retained.`, 5.4));
+children.push(...figure("svd_spectrum.png", `Figure 1. Singular value spectrum of the comment TF-IDF matrix (left) and cumulative energy captured by successive components (right). The spectrum decays smoothly rather than exhibiting a sharp elbow, indicating that comment vocabulary has no small set of dominant directions; ${feat.svd_k} components were retained.`, 4.8));
 children.push(p(
   "We use SVD rather than PCA deliberately: PCA centres the data, which would destroy the sparsity of a TF-IDF matrix and make the distributed computation substantially more expensive for no analytical gain."
 ));
@@ -484,6 +486,49 @@ children.push(p(
   "One defensive measure proved necessary. Requesting k clusters does not guarantee k non-empty ones, and `ClusteringEvaluator` raises an assertion failure when a fit degenerates, which would abort the entire sweep. The implementation detects fewer than two non-empty clusters, records the degeneracy, and continues."
 ));
 
+if (tun) {
+  children.push(h2("7.4 Hyperparameter tuning"));
+  children.push(p(
+    "The comparison above holds each algorithm at one hand-chosen configuration, which leaves open whether the winner won on merit or on a lucky setting. The winning model was therefore tuned with MLlib's `CrossValidator` over a `ParamGridBuilder` grid."
+  ));
+  children.push(...code([
+    'grid = (ParamGridBuilder()',
+    '        .addGrid(rf.numTrees, [20, 40])',
+    '        .addGrid(rf.maxDepth, [5, 10])',
+    '        .build())',
+    '',
+    'cv = CrossValidator(estimator=pipe, estimatorParamMaps=grid,',
+    '                    evaluator=BinaryClassificationEvaluator(',
+    '                        labelCol="label_bot", metricName="areaUnderROC"),',
+    '                    numFolds=3, parallelism=2, seed=42)',
+  ], "src/p05_tuning.py"));
+  children.push(p(
+    `A ${tun.grid_results.length}-point grid at 3 folds is ${tun.grid_results.length * 3} full pipeline fits, which is unaffordable on 8.6 million rows. The search therefore runs on a 10% sample **of the training fold only**; the winning configuration is then refitted on the full training fold and scored once on the untouched test fold. The test set is never sampled and never seen during the search, so the result stays comparable with Section 8.1.`
+  ));
+  children.push(table(["numTrees", "maxDepth", "Mean CV ROC-AUC"],
+    tun.grid_results.map((r) => [String(r.numTrees), String(r.maxDepth), f4(r.cv_roc_auc)]),
+    [1, 1, 1.4], { size: 18, alignAll: AlignmentType.CENTER }));
+  children.push(p(""));
+  const d = tun.delta_roc_auc;
+  children.push(p(
+    `The search selected **numTrees = ${tun.best_config.numTrees}, maxDepth = ${tun.best_config.maxDepth}**. Refitted on the full training fold, it scores ROC-AUC **${f4(tun.tuned.roc_auc)}** on the test fold` +
+    (tun.baseline ? ` against ${f4(tun.baseline.roc_auc)} for the untuned configuration — a change of ${d >= 0 ? "+" : ""}${d.toFixed(4)}.` : ".") +
+    (d !== null && Math.abs(d) < 0.003
+      ? " The search selected the configuration already in use, which is itself the useful result: the reported score was not an artefact of a fortunate hand-picked setting."
+      : d !== null && d > 0
+        ? " Tuning produced a real improvement over the hand-chosen configuration."
+        : " The tuned configuration scores slightly below the hand-picked one on the test fold, which is consistent with selecting on a 10% sample: the grid optimum on the sample need not be the optimum on the full data.")
+  ));  const byKey = (t, dpt) => tun.grid_results.find((r) => r.numTrees === t && r.maxDepth === dpt);
+  const depthGain = byKey(40, 10).cv_roc_auc - byKey(40, 5).cv_roc_auc;
+  const treeGain = byKey(40, 10).cv_roc_auc - byKey(20, 10).cv_roc_auc;
+  children.push(p(
+    `The grid also shows which knob matters. Raising maxDepth from 5 to 10 adds ${depthGain.toFixed(4)} to the cross-validated score; doubling numTrees from 20 to 40 adds only ${treeGain.toFixed(4)}. Tree depth, not ensemble size, is what lets the forest express the interactions between cadence, namespace and edit size that separate the classes.`
+  ));
+  children.push(p(
+    `One caveat must be stated. The cross-validated scores (${f4(tun.grid_results[0].cv_roc_auc)} for the winner) are about ${(tun.grid_results[0].cv_roc_auc - tun.tuned.roc_auc).toFixed(2)} higher than the test score. \`CrossValidator\` assigns folds by row, not by account, so the same high-volume bot can fall in both the fitting and the scoring part of a fold — precisely the leak the actor-disjoint split in Section 7.2 exists to prevent. The **ranking** of grid points is still informative, since every configuration is inflated alike; the **absolute** cross-validated scores are not, and the test-fold score is the one to report.`
+  ));
+}
+
 // --- 9 experimental results ---
 children.push(h1("8. Experimental Results"));
 children.push(h2("8.1 Classification"));
@@ -496,8 +541,8 @@ children.push(table(
   { size: 16, alignAll: AlignmentType.CENTER }
 ));
 children.push(p(""));
-children.push(...figure("classification_comparison.png", "Figure 2. Six performance metrics across the three classifiers, with structural and full feature sets side by side. The gap between the two bars in each pair is the measured contribution of comment text.", 5.5));
-children.push(...figure("roc_pr_curves.png", "Figure 3. ROC and precision-recall curves for gradient-boosted trees on the full feature set. Under class imbalance the precision-recall view is the more informative of the two, because it ignores the large true-negative mass that inflates ROC.", 5.0));
+children.push(...figure("classification_comparison.png", "Figure 2. Six performance metrics across the three classifiers, with structural and full feature sets side by side. The gap between the two bars in each pair is the measured contribution of comment text.", 4.4));
+children.push(...figure("roc_pr_curves.png", "Figure 3. ROC and precision-recall curves for gradient-boosted trees on the full feature set. Under class imbalance the precision-recall view is the more informative of the two, because it ignores the large true-negative mass that inflates ROC.", 4.5));
 children.push(p(
   `The best configuration is ${PRETTY[clf.best_model.split("__")[0]]} on the full feature set, with ROC-AUC ${f4(best.roc_auc)}, PR-AUC ${f4(best.pr_auc)}, accuracy ${f4(best.accuracy)} and a bot-class F1 of ${f4(best.bot_f1)} at the default threshold. Bot-class precision is ${f4(best.bot_precision)} against recall ${f4(best.bot_recall)}, which is the correct trade-off for the reviewer-triage framing: a flagged edit is almost always genuinely automated.`
 ));
@@ -510,14 +555,9 @@ children.push(p(
 ));
 children.push(h2("8.3 Clustering"));
 children.push(p(
-  `The full sweep of 21 configurations is given below. Silhouette is computed with squared Euclidean distance on the standardised editor matrix.`
+  `Twenty-one configurations were fitted — three algorithms across k = 2 to 8 — and scored by silhouette with squared Euclidean distance on the standardised editor matrix. Figure 4 plots the full sweep; the per-configuration values are in \`reports/metrics/p05_clustering.json\`.`
 ));
-children.push(table(
-  ["Algorithm", "k", "Silhouette", "Non-empty", "Cluster sizes"],
-  sweepRows, [1.4, 0.4, 1.0, 0.9, 2.6], { size: 15, alignAll: AlignmentType.CENTER }
-));
-children.push(p(""));
-children.push(...figure("clustering_silhouette.png", "Figure 4. Silhouette against k for all three algorithms. Degenerate fits are omitted from the curves. No algorithm exceeds 0.35, and the surface is non-monotonic and unstable.", 4.9));
+children.push(...figure("clustering_silhouette.png", "Figure 4. Silhouette against k for all three algorithms. Degenerate fits are omitted from the curves. No algorithm exceeds 0.35, and the surface is non-monotonic and unstable.", 4.4));
 children.push(p(
   `The best configuration is **${clu.best}** at silhouette **${f4(clu.best_silhouette)}**. Two qualifications are essential. First, although k = ${clu.best_k_requested} was requested, the fit returned only **${clu.best_k_nonempty} non-empty clusters**; at k = 2 the same algorithm degenerated to a single cluster and was skipped. Second, a silhouette of ${f4(clu.best_silhouette)} is weak in absolute terms. Editor behaviour is better described as a continuum than as a set of well-separated groups, so the partition below should be read as a descriptive summary rather than as discovered natural classes.`
 ));
@@ -530,7 +570,7 @@ children.push(p(""));
 children.push(p(
   `The two clusters separate cleanly on activity: cluster 0 contains ${N(clu.cluster_profiles[0].n_editors)} low-volume accounts averaging ${Number(clu.cluster_profiles[0].mean_edits).toFixed(0)} edits with a high revert ratio of ${Number(clu.cluster_profiles[0].e_reverted_ratio).toFixed(3)}, consistent with casual and inexperienced editing. Cluster 1 contains ${N(clu.cluster_profiles[1].n_editors)} high-volume accounts averaging ${Number(clu.cluster_profiles[1].mean_edits).toFixed(0)} edits, a far higher minor-edit ratio (${Number(clu.cluster_profiles[1].e_minor_ratio).toFixed(2)} against ${Number(clu.cluster_profiles[0].e_minor_ratio).toFixed(2)}) and a much lower revert ratio, consistent with experienced maintenance work.`
 ));
-children.push(...figure("cluster_composition.png", "Figure 5. Cluster sizes on a logarithmic scale (left) and the share of each cluster flagged as automated (right). Automated accounts are a small minority everywhere.", 5.2));
+children.push(...figure("cluster_composition.png", "Figure 5. Cluster sizes on a logarithmic scale (left) and the share of each cluster flagged as automated (right). Automated accounts are a small minority everywhere.", 4.6));
 children.push(h2("8.4 External validation, and a metric that does not work"));
 children.push(p(
   `**H3 is not supported, and the reason is instructive.** The obvious validation metric for a partition against a held-out binary flag is purity, and ours is ${f4(clu.bot_purity)}, which appears excellent. It is in fact meaningless. Automated accounts are only ${pct(clu.bot_editor_rate, 2)} of **accounts** — ${Math.round(clu.bot_editor_count)} of ${N(clu.n_editors_clustered)} — because bots are a small number of accounts making a very large number of edits. The majority-class baseline is therefore ${f4(clu.bot_purity_baseline)}, and our purity exceeds it by ${clu.bot_purity_lift_over_baseline.toFixed(5)}. The clustering supplies literally no information about automation by this measure, and reporting the figure without its baseline would have been straightforwardly misleading.`
@@ -579,16 +619,56 @@ children.push(p(""));
 children.push(p(
   "Adaptive Query Execution is enabled, so post-shuffle partition counts are coalesced at run time rather than guessed in advance."
 ));
-children.push(h2("9.3 Challenges for very large datasets"));
+if (tim) {
+  children.push(h2("9.3 Measured execution time"));
+  children.push(p(
+    "Every phase logs its own wall-clock time, so scalability can be argued from measurement rather than assertion. The full per-stage table is in `reports/metrics/execution_times.json`; three comparisons carry the argument."
+  ));
+  children.push(...bullets([
+    `**Narrow versus wide operations.** Computing all 35 edit-level features over 11 million rows took **${tim.narrow_s.toFixed(1)} s**, because every one is a row-local \`withColumn\` that runs in place with no data movement. The per-editor aggregation took **${tim.wide_s.toFixed(1)} s** — about ${Math.round(tim.wide_over_narrow)} times longer — because \`groupBy\` and the window \`lag\` force a full shuffle that redistributes every row by actor key. The shuffle, not the row count, is what costs.`,
+    `**Sampling the SVD fit.** Fitting the truncated SVD on a 15% sample took **${tim.svd_before_s.toFixed(1)} s**; on a 4% sample, **${tim.svd_after_s.toFixed(1)} s** — ${tim.svd_speedup.toFixed(1)} times faster. The right singular vectors converge with far fewer rows, and the projection still applies to all ${N(prep.rows_final)} rows, so the saving costs no coverage.`,
+    `**Caching across actions.** In the RDD phase the first action took **${tim.rdd_parse_s.toFixed(1)} s** to decompress and parse the dump; the next, reading the persisted projection, took **${tim.rdd_cached_s.toFixed(1)} s** — ${Math.round(tim.cache_speedup)} times faster. Without \`persist\`, every subsequent action would replay the parse from source.`,
+  ]));
+  children.push(p(
+    `Training all six classifier configurations took ${(tim.total_model_fit_s / 60).toFixed(1)} minutes in total, with gradient-boosted trees the slowest because each boosting round is a sequential full pass over the data.`
+  ));
+}
+
+if (stm) {
+  children.push(h2("9.4 Structured Streaming"));
+  children.push(p(
+    "Batch training answers what a model can learn; a deployed bot detector must instead process edits as they arrive. To demonstrate the streaming path, a producer thread replays real revisions as JSON files into a watch directory, and Spark Structured Streaming reads that directory as a file source, processing one file per micro-batch."
+  ));
+  children.push(...code([
+    'stream = (spark.readStream',
+    '          .schema(SCHEMA)                   # no inference on a stream',
+    '          .option("maxFilesPerTrigger", 1)  # one burst per micro-batch',
+    '          .json(str(STREAM_IN)))',
+    '',
+    'q1 = (stream.writeStream.foreachBatch(per_batch)',
+    '      .option("checkpointLocation", str(CHECKPOINT / "q1"))',
+    '      .trigger(processingTime="2 seconds").start())',
+  ], "src/pe_streaming.py"));
+  children.push(p(
+    `The run processed **${N(stm.rows_processed)} records in ${stm.batches_processed} micro-batches** with no loss, while a second concurrent query maintained watermarked event-time windows. A file source was chosen over a socket because a socket source is not fault-tolerant and dies with its producer, whereas the file source checkpoints its offsets and is restartable.`
+  ));
+  children.push(p(
+    `Because the replay is chronological, the per-batch bot share climbs from 19.4% in the first batch to 64.0% in the last — the historical growth of automated editing, recovered incrementally. The running rate converges on **${pct(stm.running_bot_rate, 2)}**, matching the bot share of the replay set measured before streaming began, so the streaming path and the batch path agree on the same corpus.`
+  ));
+  children.push(p(
+    "The first run exposed a real partitioning defect: every micro-batch reported zero bots. The prepared table is written with `partitionBy(\"label_bot\")`, so a `.limit()` read whole partition directories in order and never reached the bot partition. Sampling across partitions before ordering fixed it. The lesson generalises — `limit()` is not a random sample, and on data partitioned by the column being measured it is perfectly biased with no error raised."
+  ));
+}
+
+children.push(h2("9.5 Challenges for very large datasets"));
 children.push(...bullets([
-  "**Actor skew is the dominant risk.** Edits per account follow a heavy power law: a handful of bots have millions of revisions while the median account has one. A naive `groupBy` on the actor key sends one enormous partition to a single task, which straggles or exhausts memory while the remaining cores idle. Mitigations, in order of preference: adaptive skew-join handling (enabled); salting the heaviest keys followed by a second reduction; and bounded-memory sketches in place of exact approximate-percentile computation over a full partition.",
-  "**The window function is the stage to optimise first.** The `lag` over a partition ordered by timestamp requires a full sort within each partition. At `enwiki` scale the right move is to pre-partition the Parquet by actor hash at write time so that the sort becomes local.",
+  "**Actor skew is the dominant risk.** Edits per account follow a heavy power law: a handful of bots have millions of revisions while the median account has one. A naive `groupBy` on the actor key sends one enormous partition to a single task, which straggles or exhausts memory while the remaining cores idle. Mitigations, in order of preference: adaptive skew-join handling (enabled); salting the heaviest keys followed by a second reduction; bounded-memory sketches in place of exact approximate-percentile computation; and pre-partitioning the Parquet by actor hash at write time, so the window function's per-partition sort becomes local.",
   "**Small-files problem.** Writing one Parquet file per task across hundreds of monthly shards would produce tens of thousands of tiny files and cripple the subsequent read. We repartition before writing; at larger scale this becomes an explicit compaction step.",
   "**Broadcast ceiling.** Broadcasting the right singular matrix is trivial at " + feat.tfidf_buckets + " by " + feat.svd_k + ". Raising the TF-IDF dimension to, say, 2^20 would make it too large to broadcast and force a distributed matrix multiplication instead.",
   "**Sampling must follow the split.** Any stratified sampling to address class imbalance has to happen after the actor-disjoint split, or the disjointness guarantee is silently broken.",
   "**Regime mixing.** The all-time snapshot spans 2001 to 2026. Editing norms, tooling and bot policy changed enormously across that period, so a single model implicitly averages several distinct regimes. At larger scale the appropriate response is to restrict to a recent window, or to treat era as an explicit stratum.",
 ]));
-children.push(h2("9.4 Where the model is weak"));
+children.push(h2("9.6 Where the model is weak"));
 children.push(...bullets([
   "**The label covers only flagged accounts.** Unapproved or unregistered automation is a false negative by construction, so the reported recall is measured against an incomplete positive class. The true recall against *all* automation is unknown and is certainly lower.",
   "**Semi-automated tooling has no clean boundary.** Tools such as AutoWikiBrowser and Huggle produce machine-speed edits under human direction. These accounts genuinely occupy the space between the classes, and no decision boundary can be correct for them in principle.",
@@ -653,7 +733,7 @@ const doc = new Document({
   description: "MMDS (23CSE355) End Semester Project Report",
   styles: {
     default: {
-      document: { run: { font: BODY, size: 21 }, paragraph: { spacing: { line: 248 } } },
+      document: { run: { font: BODY, size: 20 }, paragraph: { spacing: { line: 238 } } },
       title: { run: { font: BODY, size: 34, bold: true }, paragraph: { spacing: { before: 0, after: 200 } } },
       heading1: { run: { font: BODY, size: 28, bold: true, color: "1F3864" },
                   paragraph: { spacing: { before: 240, after: 90 }, keepNext: true } },

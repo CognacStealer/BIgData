@@ -19,6 +19,12 @@ features: ## Phase 4: feature engineering + SVD
 	source env.sh && $(PY) -u src/run_all.py --only p04_features
 classify: ## Phase 5a: classification
 	source env.sh && $(PY) -u src/run_all.py --only p05_classification
+tune: ## Phase 5c: CrossValidator + ParamGridBuilder on the winning model (~12 min)
+	source env.sh && $(PY) -u src/p05_tuning.py
+
+timings: ## collect measured execution times from the run logs
+	$(PY) -u src/collect_timings.py
+
 cluster: ## Phase 5b: clustering
 	source env.sh && $(PY) -u src/run_all.py --only p05_clustering
 figures: ## Phase 6: figures and tables
@@ -54,7 +60,7 @@ report: ## build the final report (.docx + .pdf) from reports/metrics
 	    --outdir reports reports/MMDS_EndSem_Report.docx >/dev/null 2>&1 || \
 	  echo "(install LibreOffice to also emit the PDF)"
 
-ppt-a2: ## build the Assignment 2 deck (needs MMDS_TEMPLATE)
+ppt-a2: ## build the Assignment 2 deck
 	source env.sh && $(PY) -u src/make_ppt_a2.py
 	@/opt/libreoffice26.8/program/soffice --headless --convert-to pdf \
 	   --outdir reports reports/Assignment2_Spark_Analytics.pptx >/dev/null 2>&1 || true
@@ -62,7 +68,7 @@ ppt-a2: ## build the Assignment 2 deck (needs MMDS_TEMPLATE)
 diagrams: ## render the architecture and workflow figures
 	source env.sh && $(PY) -u src/make_diagrams.py
 
-ppt: ## build the end-sem presentation (needs MMDS_TEMPLATE)
+ppt: ## build the end-sem presentation
 	source env.sh && $(PY) -u src/make_ppt.py
 
 smoke: ## fast end-to-end check on a tiny real-data fixture
