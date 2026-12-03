@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Bot Detection</title>
+<style>
+  :root {
+    --ink: #1d1f24; --muted: #6b7079; --line: #e4e6ea; --panel: #ffffff;
+    --bg: #f4f5f7; --maroon: #a4123f; --maroon-soft: #f6e3ea;
+    --slate: #4472c4; --slate-soft: #e3ebf8; --ok: #1f8a4c; --bad: #c62828;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { background: var(--maroon); color: #fff; padding: 16px 28px;
+           display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
+  header h1 { font-size: 21px; margin: 0; font-weight: 650; letter-spacing: .2px; }
+  .badge { font: 600 12px/1 system-ui; padding: 6px 10px; border-radius: 99px;
+           background: rgba(255,255,255,.18); display: inline-flex; gap: 7px;
+           align-items: center; text-transform: uppercase; letter-spacing: .6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #7dffa8; }
+  .dot.live { animation: pulse 1.4s ease-in-out infinite; }
+  .dot.done { background: #ccc; animation: none; }
+  @keyframes pulse { 50% { opacity: .25; } }
+  header .meta { margin-left: auto; font-size: 13px; opacity: .9; text-align: right; }
+  main { padding: 20px 28px 28px; display: grid; gap: 18px;
+         grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .kpis { grid-column: 1 / -1; display: grid; gap: 14px;
+          grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .card { background: var(--panel); border: 1px solid var(--line);
+          border-radius: 12px; padding: 16px 18px; }
+  .kpi .label { font-size: 12px; color: var(--muted); text-transform: uppercase;
+                letter-spacing: .6px; font-weight: 600; }
+  .kpi .value { font-size: 32px; font-weight: 700; margin-top: 4px;
+                font-variant-numeric: tabular-nums; }
+  .kpi .sub { font-size: 12px; color: var(--muted); }
+  h2 { font-size: 13px; margin: 0 0 12px; text-transform: uppercase;
+       letter-spacing: .7px; color: var(--muted); font-weight: 650; }
+  .feed { display: flex; flex-direction: column; gap: 6px; }
+  .row { display: grid; align-items: center; gap: 10px; padding: 8px 10px;
+         border-radius: 8px; border: 1px solid var(--line);
+         grid-template-columns: 22px 64px 130px minmax(0,1fr) 92px;
+  }
+  .row.new { animation: in 1.6s ease-out; }
+  @keyframes in { from { background: #fff7d6; } to { background: transparent; } }
+  .mark { font-weight: 800; font-size: 16px; text-align: center; }
+  .mark.ok { color: var(--ok); } .mark.bad { color: var(--bad); }
+  .chip { font: 700 11px/1 system-ui; padding: 5px 0; border-radius: 6px;
+          text-align: center; letter-spacing: .5px; }
+  .chip.bot { background: var(--maroon-soft); color: var(--maroon); }
+  .chip.human { background: var(--slate-soft); color: var(--slate); }
+  .pbar { position: relative; height: 8px; background: #eef0f3; border-radius: 4px; }
+  .pbar .fill { position: absolute; inset: 0 auto 0 0; border-radius: 4px; }
+  .pbar .cut { position: absolute; top: -3px; bottom: -3px; width: 2px;
+               background: var(--ink); }
+  .pnum { font: 12px var(--mono); color: var(--muted); margin-top: 3px; }
+  .who { min-width: 0; }
+  .who .user { font-weight: 600; white-space: nowrap; overflow: hidden;
+               text-overflow: ellipsis; }
+  .who .title { font-size: 12px; color: var(--muted); white-space: nowrap;
+                overflow: hidden; text-overflow: ellipsis; }
+  .truth { font-size: 12px; color: var(--muted); text-align: right; }
+  .truth b { color: var(--ink); }
+  .side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  svg { display: block; width: 100%; height: auto; }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted);
+            margin-top: 8px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px;
+              margin-right: 6px; vertical-align: -1px; }
+  .cm { display: grid; grid-template-columns: 90px 1fr 1fr; gap: 6px;
+        font-variant-numeric: tabular-nums; }
+  .cm div { padding: 10px 8px; border-radius: 8px; text-align: center; }
+  .cm .h { font-size: 11px; color: var(--muted); font-weight: 650;
+           text-transform: uppercase; letter-spacing: .5px; padding: 4px; }
+  .cm .rh { text-align: right; align-self: center; }
+  .cm .good { background: #e5f4ea; } .cm .poor { background: #fbe7e7; }
+  .cm .num { font-size: 22px; font-weight: 700; }
+  .cm .cap { font-size: 11px; color: var(--muted); }
+  .note { font-size: 12px; color: var(--muted); margin-top: 10px; }
+  footer { grid-column: 1 / -1; font-size: 12px; color: var(--muted);
+           text-align: center; }
+  .empty { color: var(--muted); padding: 30px 0; text-align: center; }
+  @media (max-width: 1050px) {
+    main { grid-template-columns: 1fr; }
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Live Bot Detection on Wikipedia</h1>
+  <span class="badge"><span class="dot live" id="dot"></span><span id="src">connecting</span></span>
+  <div class="meta"><div id="model"></div><div id="clock"></div></div>
+</header>
+
+<main>
+  <section class="kpis">
+    <div class="card kpi"><div class="label">Edits classified</div>
+      <div class="value" id="k-n">0</div><div class="sub" id="k-b">0 micro-batches</div></div>
+    <div class="card kpi"><div class="label">Accuracy</div>
+      <div class="value" id="k-acc">–</div><div class="sub">every guess graded live</div></div>
+    <div class="card kpi"><div class="label">Bot precision</div>
+      <div class="value" id="k-prec">–</div><div class="sub">flagged edits that were bots</div></div>
+    <div class="card kpi"><div class="label">Bot recall</div>
+      <div class="value" id="k-rec">–</div><div class="sub">bots that were caught</div></div>
+    <div class="card kpi"><div class="label">Bots in stream</div>
+      <div class="value" id="k-share">–</div><div class="sub">of edits seen so far</div></div>
+  </section>
+
+  <section class="card">
+    <h2>Incoming edits — model verdict vs. truth</h2>
+    <div class="feed" id="feed"><div class="empty">Waiting for the first micro-batch…</div></div>
+  </section>
+
+  <section class="side">
+    <div class="card">
+      <h2>Bot probability, by what the edit really was</h2>
+      <svg id="hist" viewBox="0 0 440 190" role="img"
+           aria-label="Histogram of predicted bot probability for real bots and real humans"></svg>
+      <div class="legend">
+        <span><i style="background:var(--maroon)"></i>real bots</span>
+        <span><i style="background:var(--slate)"></i>real humans</span>
+        <span><i style="background:var(--ink)"></i>decision cutoff <b id="cut-lbl"></b></span>
+      </div>
+      <div class="note">Humans pile up left of the line, bots to the right. The
+        model never saw a username — only timing, size and comment shape.</div>
+    </div>
+
+    <div class="card">
+      <h2>Confusion matrix</h2>
+      <div class="cm" id="cm"></div>
+    </div>
+
+    <div class="card">
+      <h2>Running accuracy</h2>
+      <svg id="spark" viewBox="0 0 440 110" role="img" aria-label="Running accuracy over time"></svg>
+    </div>
+  </section>
+
+  <footer id="foot">Spark Structured Streaming · file source · foreachBatch → PipelineModel.transform()</footer>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const pct = (x) => (x == null ? "–" : (100 * x).toFixed(1) + "%");
+let lastTop = null;
+let seen = new Set();
+
+function el(tag, cls, text) {           // text only: never innerHTML for feed data
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function svgEl(tag, attrs) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  return e;
+}
+
+function renderFeed(s) {
+  const feed = $("feed");
+  if (!s.recent.length) return;
+  const top = s.recent[0].ts + s.recent[0].user + s.recent[0].title;
+  if (top === lastTop) return;           // only redraw when new edits land
+  lastTop = top;
+  feed.replaceChildren();
+  const now = new Set();
+  for (const r of s.recent.slice(0, 14)) {
+    const key = r.ts + r.user + r.title + r.p;
+    now.add(key);
+    const row = el("div", "row" + (seen.size && !seen.has(key) ? " new" : ""));
+    row.append(el("div", "mark " + (r.ok ? "ok" : "bad"), r.ok ? "✓" : "✗"));
+    row.append(el("div", "chip " + (r.pred ? "bot" : "human"), r.pred ? "BOT" : "HUMAN"));
+
+    const pcol = el("div");
+    const bar = el("div", "pbar");
+    const fill = el("div", "fill");
+    fill.style.width = (100 * r.p).toFixed(1) + "%";
+    fill.style.background = r.pred ? "var(--maroon)" : "var(--slate)";
+    const cut = el("div", "cut");
+    cut.style.left = (100 * s.threshold).toFixed(1) + "%";
+    bar.append(fill, cut);
+    pcol.append(bar, el("div", "pnum", "p(bot) = " + r.p.toFixed(3)));
+    row.append(pcol);
+
+    const who = el("div", "who");
+    who.append(el("div", "user", r.user || "(anonymous)"),
+               el("div", "title", r.wiki + " · " + (r.title || "")));
+    row.append(who);
+
+    const truth = el("div", "truth");
+    truth.append(document.createTextNode("actually "), el("b", null, r.truth ? "bot" : "human"));
+    row.append(truth);
+    feed.append(row);
+  }
+  seen = now;
+}
+
+function renderHist(s) {
+  const svg = $("hist"); svg.replaceChildren();
+  const W = 440, H = 190, L = 8, B = 26, T = 8, n = s.bins;
+  const maxv = Math.max(1, ...s.hist_bot, ...s.hist_human);
+  const bw = (W - L - 6) / n, ih = H - B - T;
+  for (let g = 0; g <= 4; g++) {
+    const y = T + ih * (g / 4);
+    svg.append(svgEl("line", { x1: L, x2: W - 4, y1: y, y2: y, stroke: "#eef0f3" }));
+  }
+  for (let i = 0; i < n; i++) {
+    const x = L + i * bw;
+    const hh = (s.hist_human[i] / maxv) * ih, hb = (s.hist_bot[i] / maxv) * ih;
+    svg.append(svgEl("rect", { x: x + 1, y: T + ih - hh, width: bw / 2 - 1.5, height: hh,
+                               fill: "#4472c4", rx: 1.5 }));
+    svg.append(svgEl("rect", { x: x + bw / 2, y: T + ih - hb, width: bw / 2 - 1.5, height: hb,
+                               fill: "#a4123f", rx: 1.5 }));
+  }
+  const cx = L + s.threshold * (W - L - 6);
+  svg.append(svgEl("line", { x1: cx, x2: cx, y1: T - 2, y2: T + ih + 2,
+                             stroke: "#1d1f24", "stroke-width": 2, "stroke-dasharray": "4 3" }));
+  for (const v of [0, 0.25, 0.5, 0.75, 1]) {
+    const t = svgEl("text", { x: L + v * (W - L - 6), y: H - 8,
+                              "text-anchor": v === 0 ? "start" : v === 1 ? "end" : "middle",
+                              "font-size": 11, fill: "#6b7079" });
+    t.textContent = v.toFixed(2);
+    svg.append(t);
+  }
+  $("cut-lbl").textContent = s.threshold.toFixed(2);
+}
+
+function renderCM(s) {
+  const cm = $("cm"); cm.replaceChildren();
+  cm.append(el("div", "h", ""), el("div", "h", "predicted human"), el("div", "h", "predicted bot"));
+  const cell = (v, good, cap) => {
+    const d = el("div", good ? "good" : "poor");
+    d.append(el("div", "num", v.toLocaleString()), el("div", "cap", cap));
+    return d;
+  };
+  cm.append(el("div", "h rh", "really human"), cell(s.tn, true, "correct"),
+            cell(s.fp, false, "false alarm"));
+  cm.append(el("div", "h rh", "really bot"), cell(s.fn, false, "missed"),
+            cell(s.tp, true, "caught"));
+}
+
+function renderSpark(s) {
+  const svg = $("spark"); svg.replaceChildren();
+  const h = s.history; if (h.length < 2) return;
+  const W = 440, H = 110, L = 34, T = 8, B = 18;
+  const lo = 0.5, hi = 1;
+  const x = (i) => L + (i / (h.length - 1)) * (W - L - 6);
+  const y = (a) => T + (1 - (Math.max(lo, a) - lo) / (hi - lo)) * (H - T - B);
+  for (const v of [0.5, 0.75, 1]) {
+    svg.append(svgEl("line", { x1: L, x2: W - 4, y1: y(v), y2: y(v), stroke: "#eef0f3" }));
+    const t = svgEl("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end",
+                              "font-size": 11, fill: "#6b7079" });
+    t.textContent = (v * 100) + "%";
+    svg.append(t);
+  }
+  const d = h.map((p, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(p.acc).toFixed(1)).join(" ");
+  svg.append(svgEl("path", { d, fill: "none", stroke: "#a4123f", "stroke-width": 2.2 }));
+  const last = h[h.length - 1];
+  svg.append(svgEl("circle", { cx: x(h.length - 1), cy: y(last.acc), r: 3.5, fill: "#a4123f" }));
+}
+
+function render(s) {
+  $("k-n").textContent = s.n.toLocaleString();
+  $("k-b").textContent = s.batches + " micro-batch" + (s.batches === 1 ? "" : "es");
+  $("k-acc").textContent = pct(s.accuracy);
+  $("k-prec").textContent = pct(s.precision);
+  $("k-rec").textContent = pct(s.recall);
+  $("k-share").textContent = pct(s.bot_share);
+  $("src").textContent = s.finished ? "finished" : s.source;
+  $("dot").className = "dot " + (s.finished ? "done" : "live");
+  $("model").textContent = s.model + " · cutoff " + s.threshold.toFixed(2);
+  const secs = Math.round(s.now - s.started);
+  $("clock").textContent = Math.floor(secs / 60) + "m " + String(secs % 60).padStart(2, "0") +
+                           "s elapsed · " + s.feed_status;
+  $("foot").textContent = "Spark Structured Streaming · file source · foreachBatch → " +
+                          "PipelineModel.transform() · micro-batch " + s.batches;
+  renderFeed(s); renderHist(s); renderCM(s); renderSpark(s);
+}
+
+async function tick() {
+  try {
+    const r = await fetch("state.json", { cache: "no-store" });
+    if (r.ok) render(await r.json());
+  } catch (e) { /* server between writes; next tick retries */ }
+}
+tick();
+setInterval(tick, 1000);
+</script>
+</body>
+</html>
