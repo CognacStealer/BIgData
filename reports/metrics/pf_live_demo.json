@@ -1,0 +1,13 @@
+{
+  "source": "replay of saved capture",
+  "threshold": 0.12,
+  "edits": 1080,
+  "micro_batches": 72,
+  "accuracy": 0.8805555555555555,
+  "precision": 0.8242753623188406,
+  "recall": 0.9342915811088296,
+  "tp": 455,
+  "fp": 97,
+  "fn": 32,
+  "tn": 496
+}

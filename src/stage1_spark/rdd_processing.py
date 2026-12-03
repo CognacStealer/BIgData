@@ -10,18 +10,18 @@ The parsed RDD is projected down to a compact tuple before persisting. Keeping
 full 78-field lists for 11 M rows as Python objects would not fit; the
 projection is a few small fields and spills to disk cheaply.
 
-  source env.sh && python src/pb_rdd.py
+  source env.sh && python src/stage1_spark/rdd_processing.py
 """
 import re
 import time
 
 from pyspark import StorageLevel
 
-import config
-import schema
-from spark_utils import banner, get_spark, save_metrics, timed
+from common import config
+from common import schema
+from common.spark_utils import banner, get_spark, save_metrics, timed
 
-# field indices into the raw TSV (0-based), from src/schema.py
+# field indices into the raw TSV (0-based), from src/common/schema.py
 I = {name: i for i, name in enumerate(schema.FIELDS)}
 
 TOKEN = re.compile(r"[^\w]+", re.UNICODE)

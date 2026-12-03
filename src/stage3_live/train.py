@@ -1,16 +1,16 @@
 """
 Train a LIVE-SERVABLE bot classifier and save it to disk.
 
-p05_classification.py trains and discards its models -- it answers "how well
+stage2_ml/classification.py trains and discards its models -- it answers "how well
 can this be predicted?", not "give me something to deploy". This phase saves a
-fitted PipelineModel so src/pf_live_demo.py can score arriving edits.
+fitted PipelineModel so src/stage3_live/demo.py can score arriving edits.
 
 The model is trained on exactly the 25 features that the EventStreams feed can
-supply (see src/live_features.py), and on the same actor-disjoint split
+supply (see src/stage3_live/live_features.py), and on the same actor-disjoint split
 discipline as the batch work, so the reported score is not inflated by an
 account appearing in both folds.
 
-  source env.sh && python src/pf_live_train.py
+  source env.sh && python src/stage3_live/train.py
 """
 from pyspark.ml import Pipeline
 from pyspark.ml.classification import RandomForestClassifier
@@ -20,9 +20,9 @@ from pyspark.ml.feature import (OneHotEncoder, StandardScaler, StringIndexer,
                                 VectorAssembler)
 from pyspark.sql import functions as F
 
-import config
-from live_features import CATEGORICAL, FEATURES, add_live_features
-from spark_utils import banner, get_spark, save_metrics, timed
+from common import config
+from stage3_live.live_features import CATEGORICAL, FEATURES, add_live_features
+from common.spark_utils import banner, get_spark, save_metrics, timed
 
 MODEL_DIR = config.ROOT / "models" / "live_bot_rf"
 

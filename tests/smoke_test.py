@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-import config
+from common import config
 
 # --- redirect every output path into a sandbox -----------------------------
 SANDBOX = ROOT / "data" / "_smoke"
@@ -39,8 +39,8 @@ config.SPARK_CONF["spark.driver.memory"] = "2g"
 config.MASTER = "local[2]"
 config.TRAIN_SAMPLE = 1.0
 
-import schema
-from spark_utils import get_spark, banner
+from common import schema
+from common.spark_utils import get_spark, banner
 
 N_ROWS = 60000
 
@@ -76,10 +76,12 @@ def main():
     banner("SMOKE TEST (tiny fixture, real data)")
     build_fixture()
 
-    for mod_name in ("p03_prepare", "p04_features",
-                     "p05_classification", "p05_clustering", "p06_report"):
+    import importlib
+    for mod_name in ("stage1_spark.prepare", "stage2_ml.features",
+                     "stage2_ml.classification", "stage2_ml.clustering",
+                     "stage2_ml.figures"):
         banner(f"smoke: {mod_name}")
-        mod = __import__(mod_name)
+        mod = importlib.import_module(mod_name)
         mod.main()
 
     print("\nSMOKE TEST PASSED")

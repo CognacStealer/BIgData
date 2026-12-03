@@ -13,7 +13,7 @@ Two queries run against the same stream:
   1. foreachBatch -- per-batch counts and running totals (console-style output)
   2. a windowed aggregation with a watermark -- bot share per event-time window
 
-  source env.sh && python src/pe_streaming.py --batches 20 --rows 10000
+  source env.sh && python src/stage1_spark/structured_streaming.py --batches 20 --rows 10000
 """
 import argparse
 import json
@@ -26,8 +26,8 @@ from pyspark.sql import functions as F
 from pyspark.sql.types import (IntegerType, LongType, StringType, StructField,
                                StructType, TimestampType)
 
-import config
-from spark_utils import banner, get_spark, save_metrics
+from common import config
+from common.spark_utils import banner, get_spark, save_metrics
 
 STREAM_IN = config.ROOT / "data" / "stream_in"
 CHECKPOINT = config.ROOT / "data" / "stream_ckpt"

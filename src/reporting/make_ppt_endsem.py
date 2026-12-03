@@ -6,7 +6,7 @@ blocks, 16:9).
 Every number comes from reports/metrics/*.json, so the deck can never drift out
 of sync with the pipeline. Regenerate after any re-run:
 
-    source env.sh && python src/make_ppt.py
+    source env.sh && python src/reporting/make_ppt_endsem.py
 """
 import json
 import os
@@ -19,7 +19,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from lxml import etree
 from pptx.util import Emu, Pt
 
-import config
+from common import config
 
 # The deck inherits its theme (Georgia titles, Times New Roman body, the table
 # style and the 16:9 size) from the course's Assignment-2 file. That file is not
@@ -405,6 +405,18 @@ def build():
                 "methodological decision of this project.",
              geom=dict(T_TAKE, top=5050000))
 
+    # ---- how this project extends Assignment 2 ---------------------------
+    s = new_slide(prs, "How This Project Builds on Assignment 2")
+    figure(s, config.FIGURES / "project_progression.png",
+           top=1080000, width=9400000, max_bottom=4700000)   # centred
+    textbox(s, dict(left=731520, top=4750000, width=10730000, height=900000), [
+        "**Assignment 2 built the Spark foundation**: getting 11 M edits into "
+        "Parquet, cleaning and labelling them, and exercising RDDs, Spark SQL "
+        "and Structured Streaming. **This project trains MLlib models on that "
+        "cleaned table.** The live demo then joins the two: Assignment 2's "
+        "streaming carries edits to this project's trained model.",
+    ], size=14)
+
     # ---- 5 architecture ---------------------------------------------------
     s = new_slide(prs, "Pipeline Architecture")
     boxes = [
@@ -439,7 +451,7 @@ def build():
     # ---- 6 environment ----------------------------------------------------
     s = new_slide(prs, "Environment and Spark Configuration")
     code_block(s, dict(left=731520, top=1150000, width=5200000, height=2300000),
-               "src/config.py", """
+               "src/common/config.py", """
 SPARK_CONF = {
   "spark.driver.memory": "6g",
   "spark.sql.shuffle.partitions": "48",   # ~4x cores
@@ -500,7 +512,7 @@ MASTER = "local[*]"
         "then derive the two labels.",
     ], size=18)
     code_block(s, dict(left=731520, top=1950000, width=6700000, height=2900000),
-               "src/p03_prepare.py", """
+               "src/stage1_spark/prepare.py", """
 # deleted pages null the current-state columns but keep *_historical
 df = (df.withColumn("page_namespace",
           F.coalesce("page_namespace", "page_namespace_historical"))
@@ -625,7 +637,7 @@ df = (df.withColumn("label_bot",
     # ---- 12 MLlib implementation -----------------------------------------
     s = new_slide(prs, "Phase 5: MLlib Implementation")
     code_block(s, dict(left=731520, top=1150000, width=5250000, height=3700000),
-               "src/p05_classification.py", """
+               "src/stage2_ml/classification.py", """
 def actor_split(df, frac, seed):
     b = F.abs(F.hash(F.concat(F.col("actor_key"),
               F.lit(str(seed))))) % 100
@@ -643,7 +655,7 @@ asm = VectorAssembler(["num_scaled", "ns_ohe"]
 Pipeline(stages=[idx, ohe, num, sca, asm, model])
 """, size=10)
     code_block(s, dict(left=6300000, top=1150000, width=5160000, height=3700000),
-               "src/p05_clustering.py", """
+               "src/stage2_ml/clustering.py", """
 # bot flag is NOT an input -- external validation only
 asm = VectorAssembler(EDITOR_FEATURES, "raw")
 sca = StandardScaler("raw", "features",
@@ -779,7 +791,7 @@ for algo in (KMeans, BisectingKMeans,
     if tun:
         s = new_slide(prs, "Phase 5: Hyperparameter Tuning")
         code_block(s, dict(left=731520, top=1150000, width=5600000, height=2500000),
-                   "src/p05_tuning.py", """
+                   "src/stage2_ml/tuning.py", """
 grid = (ParamGridBuilder()
         .addGrid(rf.numTrees, [20, 40])
         .addGrid(rf.maxDepth, [5, 10])
@@ -839,7 +851,7 @@ cv = CrossValidator(estimator=pipe,
     if stm:
         s = new_slide(prs, "Phase 7: Structured Streaming")
         code_block(s, dict(left=731520, top=1150000, width=6300000, height=2700000),
-                   "src/pe_streaming.py", """
+                   "src/stage1_spark/structured_streaming.py", """
 stream = (spark.readStream
           .schema(SCHEMA)                  # no inference on a stream
           .option("maxFilesPerTrigger", 1) # one file = one micro-batch

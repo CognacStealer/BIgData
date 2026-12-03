@@ -1,7 +1,7 @@
 # Phase 8: Final Report
 
 > **The report is written.** It is generated from `reports/metrics/*.json` by
-> `src/make_report.js` (`make report`) and lives at
+> `src/reporting/make_report_endsem.js` (`make report`) and lives at
 > `reports/MMDS_EndSem_Report.docx` (plus a rendered `.pdf`) — **15 pages**,
 > inside the recommended range. Regenerate it after any pipeline re-run so the
 > numbers stay in step.

@@ -26,9 +26,9 @@ from pyspark.ml.feature import (OneHotEncoder, StandardScaler, StringIndexer,
 from pyspark.ml.functions import vector_to_array
 from pyspark.sql import functions as F
 
-import config
-from p04_features import CATEGORICAL_EDIT_FEATURES, NUMERIC_EDIT_FEATURES
-from spark_utils import banner, get_spark, save_metrics, timed
+from common import config
+from stage2_ml.features import CATEGORICAL_EDIT_FEATURES, NUMERIC_EDIT_FEATURES
+from common.spark_utils import banner, get_spark, save_metrics, timed
 
 
 def actor_split(df, train_fraction, seed):

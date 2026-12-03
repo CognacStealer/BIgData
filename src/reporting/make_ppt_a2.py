@@ -10,7 +10,7 @@ Slide order follows the Assignment 2 marking scheme:
 Every number comes from reports/metrics/*.json, so the deck can never drift out
 of sync with the pipeline. Regenerate after any re-run:
 
-    source env.sh && python src/make_ppt.py
+    source env.sh && python src/reporting/make_ppt_endsem.py
 """
 import json
 import os
@@ -23,7 +23,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from lxml import etree
 from pptx.util import Emu, Pt
 
-import config
+from common import config
 
 # The deck inherits its theme (Georgia titles, Times New Roman body, the table
 # style and the 16:9 size) from the course's Assignment-2 file. That file is not
@@ -342,15 +342,15 @@ def build():
     ], size=18)
     table(s, ["Part", "Requirement", "Where it is implemented"], [
         ["A", "Spark environment: components, driver, cluster manager, executors",
-         "src/config.py, slides 3–5"],
+         "src/common/config.py, slides 3–5"],
         ["B", "RDD creation, map, filter, flatMap, reduceByKey",
-         "src/pb_rdd.py"],
+         "src/stage1_spark/rdd_processing.py"],
         ["C", "DataFrames: schema, cleaning, groupBy, aggregation, Spark SQL",
-         "src/p03_prepare.py, src/pc_sql.py"],
+         "src/stage1_spark/prepare.py, src/stage1_spark/sql_analytics.py"],
         ["D", "Workflow: Input → RDD → DataFrame → Analytical Output",
          "src/run_all.py, slide 6"],
         ["E", "Structured Streaming with per-batch aggregation",
-         "src/pe_streaming.py"],
+         "src/stage1_spark/structured_streaming.py"],
         ["F", "Technical report",
          "reports/Assignment2_Spark_Report.docx (15 pages)"],
     ], geom=dict(left=731520, top=1800000, width=10730000, height=2900000),
@@ -389,7 +389,7 @@ def build():
     # ---- 5 environment ----------------------------------------------------
     s = new_slide(prs, "Part A: Environment and Execution Model")
     code_block(s, dict(left=731520, top=1150000, width=5200000, height=2400000),
-               "src/config.py", """
+               "src/common/config.py", """
 SPARK_CONF = {
   "spark.driver.memory": "6g",
   "spark.sql.shuffle.partitions": "48",   # ~4x cores
@@ -431,7 +431,7 @@ MASTER = "local[*]"
         f"is splittable in Hadoop. A gzip dump would have been one task.",
     ], size=17)
     code_block(s, dict(left=731520, top=1800000, width=6600000, height=2900000),
-               "src/pb_rdd.py", """
+               "src/stage1_spark/rdd_processing.py", """
 lines = sc.textFile(str(config.RAW_TSV), minPartitions=24)
 
 parsed = lines.map(parse).filter(lambda r: r is not None)
@@ -546,7 +546,7 @@ words = (revs.flatMap(lambda r: TOKEN.split(r[6].lower()))
     # ---- 11 DataFrame cleaning (Part C) -----------------------------------
     s = new_slide(prs, "Part C: Schema, Cleaning and the Null Contract")
     code_block(s, dict(left=731520, top=1150000, width=6700000, height=3000000),
-               "src/p03_prepare.py", """
+               "src/stage1_spark/prepare.py", """
 # deleted pages null the current-state columns but keep *_historical
 df = (df.withColumn("page_namespace",
           F.coalesce("page_namespace", "page_namespace_historical"))
@@ -582,7 +582,7 @@ df = (df.withColumn("label_bot",
     # ---- 12 Spark SQL -----------------------------------------------------
     s = new_slide(prs, "Part C: Spark SQL Queries")
     code_block(s, dict(left=731520, top=1150000, width=5200000, height=3100000),
-               "src/pc_sql.py", """
+               "src/stage1_spark/sql_analytics.py", """
 df.createOrReplaceTempView("wikimedia_edits")
 
 # namespace aggregation
@@ -650,7 +650,7 @@ spark.sql(\"\"\"
     # ---- 14 Structured Streaming (Part E) ---------------------------------
     s = new_slide(prs, "Part E: Structured Streaming")
     code_block(s, dict(left=731520, top=1150000, width=6200000, height=3000000),
-               "src/pe_streaming.py", """
+               "src/stage1_spark/structured_streaming.py", """
 stream = (spark.readStream
           .schema(SCHEMA)                  # no inference on a stream
           .option("maxFilesPerTrigger", 1) # one burst per micro-batch
@@ -804,6 +804,17 @@ make ppt-a2              # rebuild this deck
                 "documents are generated from reports/metrics/*.json, so no "
                 "number in them is typed by hand.",
              geom=dict(T_TAKE, top=4250000))
+
+    # ---- where this leads --------------------------------------------------
+    s = new_slide(prs, "Where This Leads: the End-Semester Project")
+    figure(s, config.FIGURES / "project_progression.png",
+           top=1080000, width=9400000, max_bottom=4700000)   # centred
+    textbox(s, dict(left=731520, top=4750000, width=10730000, height=900000), [
+        "The cleaned, labelled table this assignment produces is the input to "
+        "the end-semester project, which trains MLlib classifiers on it "
+        "(ROC-AUC 0.9759). This assignment's Structured Streaming then carries "
+        "live edits to that trained model.",
+    ], size=14)
 
     # ---- 20 conclusion ----------------------------------------------------
     s = new_slide(prs, "Conclusion")

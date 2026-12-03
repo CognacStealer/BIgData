@@ -32,7 +32,7 @@ once the two `central_id` additions are included.
 Column 2 holds a large integer and is populated almost exclusively on rows where
 `event_entity == 'user'` (146 of 147 non-empty cases in the sample). It does not
 correspond to `user_id` or `user_central_id`, both of which appear separately
-later in the same rows. We name it `event_log_id` in `src/schema.py` and flag it
+later in the same rows. We name it `event_log_id` in `src/common/schema.py` and flag it
 as undocumented. **It is unused by the pipeline**, because every phase filters to
 `event_entity == 'revision'`, where this column is always empty.
 

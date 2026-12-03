@@ -6,14 +6,14 @@ assignment's analytical questions declaratively, so the DataFrame API and
 Spark SQL can be compared on identical data against the RDD results in
 reports/metrics/pb_rdd.json.
 
-  source env.sh && python src/pc_sql.py
+  source env.sh && python src/stage1_spark/sql_analytics.py
 """
 import time
 
 from pyspark.sql import functions as F
 
-import config
-from spark_utils import banner, get_spark, save_metrics, timed
+from common import config
+from common.spark_utils import banner, get_spark, save_metrics, timed
 
 NS_NAMES = {0: "Article", 1: "Talk", 2: "User", 3: "User talk", 4: "Project",
             6: "File", 10: "Template", 14: "Category", 12: "Help"}

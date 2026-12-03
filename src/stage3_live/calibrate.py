@@ -10,7 +10,7 @@ high ROC-AUC, useless decisions.
 This sweeps the held-out test set and picks the cutoff that maximises bot-F1,
 then saves it beside the model so the live scorer uses it.
 
-  source env.sh && python src/pf_live_calibrate.py
+  source env.sh && python src/stage3_live/calibrate.py
 """
 import argparse
 import json
@@ -21,9 +21,9 @@ from pyspark.ml import PipelineModel
 from pyspark.ml.functions import vector_to_array
 from pyspark.sql import functions as F
 
-import config
-from live_features import add_live_features
-from spark_utils import banner, get_spark, save_metrics
+from common import config
+from stage3_live.live_features import add_live_features
+from common.spark_utils import banner, get_spark, save_metrics
 
 MODEL_DIR = config.ROOT / "models" / "live_bot_rf"
 THRESH_FILE = MODEL_DIR / "threshold.json"

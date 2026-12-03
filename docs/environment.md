@@ -55,7 +55,7 @@ source env.sh && python -c "import pyspark; print(pyspark.__version__)"
 ## Hardware this was tuned for
 
 12 cores / 15 GB RAM, single machine, `master=local[*]`. Relevant settings in
-`src/config.py`: `spark.driver.memory=6g`,
+`src/common/config.py`: `spark.driver.memory=6g`,
 `spark.sql.shuffle.partitions=48` (~4× cores), AQE and skew-join handling on.
 
 If you move to a real cluster, raise `shuffle.partitions` to roughly

@@ -13,4 +13,4 @@ export PATH="$JAVA_HOME/bin:$HOME/.local/bin:$PATH"
 # raises PYTHON_VERSION_MISMATCH at task time (not at import).
 export PYSPARK_PYTHON="$PROJECT_ROOT/.venv/bin/python"
 export PYSPARK_DRIVER_PYTHON="$PROJECT_ROOT/.venv/bin/python"
-export PYTHONPATH="$PROJECT_ROOT:$PYTHONPATH"
+export PYTHONPATH="$PROJECT_ROOT/src:$PYTHONPATH"   # src/ is the package root

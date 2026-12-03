@@ -17,9 +17,9 @@ from pyspark.ml.evaluation import ClusteringEvaluator
 from pyspark.ml.feature import StandardScaler, VectorAssembler
 from pyspark.sql import functions as F
 
-import config
-from p04_features import EDITOR_FEATURES
-from spark_utils import banner, get_spark, save_metrics, timed
+from common import config
+from stage2_ml.features import EDITOR_FEATURES
+from common.spark_utils import banner, get_spark, save_metrics, timed
 
 # Editors with a single edit have no inter-edit gap and dominate the long tail;
 # they would form one meaningless mega-cluster. Require a minimum activity.

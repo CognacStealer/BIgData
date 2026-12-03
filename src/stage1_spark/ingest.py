@@ -18,9 +18,9 @@ import sys
 
 from pyspark.sql import functions as F
 
-import config
-import schema
-from spark_utils import get_spark, timed, banner, save_metrics
+from common import config
+from common import schema
+from common.spark_utils import get_spark, timed, banner, save_metrics
 
 
 def read_raw(spark):

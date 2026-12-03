@@ -6,12 +6,12 @@ Every phase already logs `[label] done in Ns` through spark_utils.timed(), so
 this reads those lines rather than re-timing anything -- the numbers are the
 ones the real runs produced.
 
-  python src/collect_timings.py
+  python src/reporting/collect_timings.py
 """
 import json
 import re
 
-import config
+from common import config
 
 LOGS = config.ROOT / "logs"
 PAT = re.compile(r"\[([^\]]+)\] done in ([0-9.]+)s")

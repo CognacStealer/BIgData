@@ -1,16 +1,17 @@
-"""Run every phase in order. `python src/run_all.py [--from N]`"""
+"""Run every phase in order. `python src/run_all.py [--start N] [--only NAME]`"""
 import argparse
 import subprocess
 import sys
 from pathlib import Path
 
+# Stage 1 (Assignment 2) produces the cleaned table; Stage 2 (End Sem) builds on it.
 PHASES = [
-    ("p00_ingest",        "Phase 0: TSV -> Parquet"),
-    ("p03_prepare",       "Phase 3: Data preparation"),
-    ("p04_features",      "Phase 4: Feature engineering + SVD"),
-    ("p05_classification","Phase 5a: Classification"),
-    ("p05_clustering",    "Phase 5b: Clustering"),
-    ("p06_report",        "Phase 6: Figures and tables"),
+    ("stage1_spark/ingest",        "Stage 1 · ingest: bz2 TSV -> Parquet"),
+    ("stage1_spark/prepare",       "Stage 1 · prepare: clean, label, null guard"),
+    ("stage2_ml/features",         "Stage 2 · features: 35 numeric + SVD"),
+    ("stage2_ml/classification",   "Stage 2 · classification: LR / RF / GBT"),
+    ("stage2_ml/clustering",       "Stage 2 · clustering: KMeans / Bisecting / GMM"),
+    ("stage2_ml/figures",          "Stage 2 · figures and tables"),
 ]
 
 def main():
@@ -22,7 +23,7 @@ def main():
     root = Path(__file__).resolve().parent
     todo = PHASES[args.start:]
     if args.only:
-        todo = [p for p in PHASES if p[0] == args.only]
+        todo = [p for p in PHASES if p[0] == args.only or p[0].endswith("/" + args.only)]
 
     for mod, desc in todo:
         print(f"\n### {desc}  ({mod})", flush=True)

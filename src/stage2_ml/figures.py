@@ -10,8 +10,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-import config
-from spark_utils import banner
+from common import config
+from common.spark_utils import banner
 
 
 def load(name):

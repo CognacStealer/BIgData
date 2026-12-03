@@ -1,85 +1,107 @@
-# Convenience wrapper. Everything needs `source env.sh` first; these targets
-# do it for you.
-SHELL := /bin/bash
-PY := .venv/bin/python
+# Wikimedia bot detection with Apache Spark -- three stages, one codebase.
+#
+#   Stage 1  Assignment 2       Spark foundations          src/stage1_spark/
+#   Stage 2  End-Sem Project    ML on Stage 1's table      src/stage2_ml/
+#   Stage 3  Combined           live bot classifier        src/stage3_live/
+#
+# `make help` lists every target, grouped by stage.
 
-.PHONY: help all ingest prepare features classify cluster report smoke stream clean-derived
+SHELL := /bin/bash
+PY    := .venv/bin/python
+RUN   := source env.sh && $(PY) -u
+
+# src/ is the package root, so the stage packages import each other cleanly.
+export PYTHONPATH := $(CURDIR)/src
+
+# PDF export: prefer the LibreOffice install known to work here, else any
+# `soffice` on PATH. With neither, PDF steps are skipped and the .docx/.pptx
+# are still built.
+SOFFICE ?= $(firstword $(wildcard /opt/libreoffice*/program/soffice) $(shell command -v soffice 2>/dev/null))
+define to_pdf
+	@if [ -n "$(SOFFICE)" ]; then \
+	  $(SOFFICE) --headless --convert-to pdf --outdir reports $(1) >/dev/null 2>&1 \
+	    && echo "  pdf: $(1:.docx=.pdf)" | sed 's/\.pptx/.pdf/' ; \
+	else echo "  (no LibreOffice found: skipped PDF for $(1))"; fi
+endef
+
+.PHONY: help all smoke ingest prepare rdd sql streaming stream \
+        features classify cluster tune figures timings \
+        live-train live-calibrate live-demo live-demo-offline \
+        diagrams report ppt report-a2 ppt-a2 docs clean-derived
 
 help:
-	@grep -E '^[a-z-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-16s\033[0m %s\n",$$1,$$2}'
+	@awk 'BEGIN{FS=":.*## "} \
+	  /^##@/ {printf "\n\033[1m%s\033[0m\n", substr($$0,5)} \
+	  /^[a-zA-Z0-9_.\/-]+:.*## / {printf "  \033[36m%-22s\033[0m %s\n",$$1,$$2}' $(MAKEFILE_LIST)
 
-all: ## run every phase in order
-	source env.sh && $(PY) -u src/run_all.py
-
-ingest: ## Phase 0: bz2 TSV -> Parquet
-	source env.sh && $(PY) -u src/run_all.py --only p00_ingest
-prepare: ## Phase 3: cleaning and labels
-	source env.sh && $(PY) -u src/run_all.py --only p03_prepare
-features: ## Phase 4: feature engineering + SVD
-	source env.sh && $(PY) -u src/run_all.py --only p04_features
-classify: ## Phase 5a: classification
-	source env.sh && $(PY) -u src/run_all.py --only p05_classification
-tune: ## Phase 5c: CrossValidator + ParamGridBuilder on the winning model (~12 min)
-	source env.sh && $(PY) -u src/p05_tuning.py
-
-timings: ## collect measured execution times from the run logs
-	$(PY) -u src/collect_timings.py
-
-cluster: ## Phase 5b: clustering
-	source env.sh && $(PY) -u src/run_all.py --only p05_clustering
-figures: ## Phase 6: figures and tables
-	source env.sh && $(PY) -u src/run_all.py --only p06_report
-
-live-train: ## train + save the live-servable bot classifier (~6 min)
-	source env.sh && $(PY) -u src/pf_live_train.py
-
-live-calibrate: ## pick the F1-optimal decision threshold (needs live-train)
-	source env.sh && $(PY) -u src/pf_live_calibrate.py
-
-live-demo: ## LIVE DEMO: classify real Wikimedia edits as they arrive
-	source env.sh && $(PY) -u src/pf_live_demo.py --minutes 3
-
-rdd: ## RDD-based processing over the raw dump
-	source env.sh && $(PY) -u src/pb_rdd.py
-sql: ## DataFrame + Spark SQL analytics
-	source env.sh && $(PY) -u src/pc_sql.py
-streaming: ## Structured Streaming replay (20 bursts x 10k)
-	source env.sh && $(PY) -u src/pe_streaming.py --batches 20 --rows 10000
-
-report-a2: ## build the Assignment 2 technical report (.docx + .pdf)
-	node src/make_report_a2.js
-	@zip -d reports/Assignment2_Spark_Report.docx '*/' >/dev/null 2>&1 || true
-	@/opt/libreoffice26.8/program/soffice --headless --convert-to pdf \
-	   --outdir reports reports/Assignment2_Spark_Report.docx >/dev/null 2>&1 || true
-
-report: ## build the final report (.docx + .pdf) from reports/metrics
-	node src/make_report.js
-	@zip -d reports/MMDS_EndSem_Report.docx '*/' >/dev/null 2>&1 || true
-	@command -v /opt/libreoffice26.8/program/soffice >/dev/null && \
-	  /opt/libreoffice26.8/program/soffice --headless --convert-to pdf \
-	    --outdir reports reports/MMDS_EndSem_Report.docx >/dev/null 2>&1 || \
-	  echo "(install LibreOffice to also emit the PDF)"
-
-ppt-a2: ## build the Assignment 2 deck
-	source env.sh && $(PY) -u src/make_ppt_a2.py
-	@/opt/libreoffice26.8/program/soffice --headless --convert-to pdf \
-	   --outdir reports reports/Assignment2_Spark_Analytics.pptx >/dev/null 2>&1 || true
-
-diagrams: ## render the architecture and workflow figures
-	source env.sh && $(PY) -u src/make_diagrams.py
-
-ppt: ## build the end-sem presentation
-	source env.sh && $(PY) -u src/make_ppt.py
-
-smoke: ## fast end-to-end check on a tiny real-data fixture
-	source env.sh && $(PY) -u tests/smoke_test.py
-
-stream: ## collect 2 min of live edits for the demo
-	source env.sh && $(PY) -u src/stream_collector.py --minutes 2
-
-data/raw/simplewiki.all-time.tsv.bz2: ## download the dump (951 MB)
+##@ Setup
+data/raw/simplewiki.all-time.tsv.bz2: ## download the Wikimedia dump (951 MB)
 	mkdir -p data/raw && curl -L --retry 3 -o $@ \
 	  https://dumps.wikimedia.org/other/mediawiki_history/2026-10/simplewiki/2026-10.simplewiki.all-time.tsv.bz2
 
-clean-derived: ## delete everything derived, keep the raw dump
+smoke: ## Stage 1 -> Stage 2 on 49k real rows, ~1 min: run this first
+	$(RUN) tests/smoke_test.py
+
+all: ## full pipeline: Stage 1 ingest/prepare, then all of Stage 2 (~55 min)
+	$(RUN) src/run_all.py
+
+##@ Stage 1 · Assignment 2 — Spark foundations  (src/stage1_spark/)
+ingest: ## bz2 TSV -> Parquet
+	$(RUN) src/run_all.py --only ingest
+prepare: ## clean, dedup, impute, label, null guard
+	$(RUN) src/run_all.py --only prepare
+rdd: ## Part B: RDD transformations + cross-API output validation
+	$(RUN) src/stage1_spark/rdd_processing.py
+sql: ## Part C: DataFrame API vs Spark SQL
+	$(RUN) src/stage1_spark/sql_analytics.py
+streaming: ## Part E: Structured Streaming, 20 micro-batches of 10k
+	$(RUN) src/stage1_spark/structured_streaming.py --batches 20 --rows 10000
+stream: ## capture 2 min of the live Wikimedia feed to data/raw/live.jsonl
+	$(RUN) src/stage1_spark/stream_collector.py --minutes 2
+
+##@ Stage 2 · End-Sem Project — ML on Stage 1's table  (src/stage2_ml/)
+features: ## 35 behavioural features + TF-IDF -> SVD
+	$(RUN) src/run_all.py --only features
+classify: ## LR / RF / GBT under an actor-disjoint split
+	$(RUN) src/run_all.py --only classification
+cluster: ## KMeans / BisectingKMeans / GaussianMixture, k = 2..8
+	$(RUN) src/run_all.py --only clustering
+tune: ## CrossValidator + ParamGridBuilder on the winning model (~12 min)
+	$(RUN) src/stage2_ml/tuning.py
+figures: ## evaluation charts and tables
+	$(RUN) src/run_all.py --only figures
+timings: ## collect measured execution times from the run logs
+	$(PY) -u src/reporting/collect_timings.py
+
+##@ Stage 3 · Combined — live bot classifier  (src/stage3_live/)
+live-train: ## train + save the live-servable model (~6 min)
+	$(RUN) src/stage3_live/train.py
+live-calibrate: ## choose the decision threshold on a labelled live sample
+	$(RUN) src/stage3_live/calibrate.py
+live-demo: ## THE DEMO: dashboard at http://127.0.0.1:8765 (needs internet)
+	$(RUN) src/stage3_live/demo.py --minutes 3
+live-demo-offline: ## same demo from a saved capture: no internet needed
+	$(RUN) src/stage3_live/demo.py --replay --minutes 3
+
+##@ Documents — all built from reports/metrics/*.json  (src/reporting/)
+diagrams: ## architecture, workflow and stage-progression figures
+	$(RUN) src/reporting/make_diagrams.py
+report: ## end-sem report (.docx + .pdf)
+	node src/reporting/make_report_endsem.js
+	@zip -d reports/MMDS_EndSem_Report.docx '*/' >/dev/null 2>&1 || true
+	$(call to_pdf,reports/MMDS_EndSem_Report.docx)
+ppt: ## end-sem deck (.pptx + .pdf)
+	$(RUN) src/reporting/make_ppt_endsem.py
+	$(call to_pdf,reports/MMDS_EndSem_Wikimedia_Bot_Detection.pptx)
+report-a2: ## Assignment 2 report (.docx + .pdf)
+	node src/reporting/make_report_a2.js
+	@zip -d reports/Assignment2_Spark_Report.docx '*/' >/dev/null 2>&1 || true
+	$(call to_pdf,reports/Assignment2_Spark_Report.docx)
+ppt-a2: ## Assignment 2 deck (.pptx + .pdf)
+	$(RUN) src/reporting/make_ppt_a2.py
+	$(call to_pdf,reports/Assignment2_Spark_Analytics.pptx)
+docs: diagrams report ppt report-a2 ppt-a2 ## rebuild every figure, report and deck
+
+##@ Housekeeping
+clean-derived: ## DELETE processed data AND committed metrics/figures (needs `make all` after)
 	rm -rf data/parquet data/features data/_smoke reports/figures/* reports/metrics/*

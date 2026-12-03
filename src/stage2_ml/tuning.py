@@ -1,7 +1,7 @@
 """
 Phase 5c: hyperparameter tuning with CrossValidator and ParamGridBuilder.
 
-p05_classification.py compares algorithms at fixed, hand-chosen settings. This
+stage2_ml/classification.py compares algorithms at fixed, hand-chosen settings. This
 phase tunes the winner (Random Forest on the full feature set) properly, so the
 reported score is not an artefact of one lucky configuration.
 
@@ -12,7 +12,7 @@ configuration on the full training fold and score the untouched test fold. The
 test set is never sampled and never seen during tuning, so the final number
 stays comparable with p05_classification.
 
-  source env.sh && python src/p05_tuning.py
+  source env.sh && python src/stage2_ml/tuning.py
 """
 import time
 
@@ -25,10 +25,10 @@ from pyspark.ml.feature import (OneHotEncoder, StandardScaler, StringIndexer,
 from pyspark.ml.tuning import CrossValidator, ParamGridBuilder
 from pyspark.sql import functions as F
 
-import config
-from p04_features import CATEGORICAL_EDIT_FEATURES, NUMERIC_EDIT_FEATURES
-from p05_classification import actor_split, evaluate
-from spark_utils import banner, get_spark, save_metrics, timed
+from common import config
+from stage2_ml.features import CATEGORICAL_EDIT_FEATURES, NUMERIC_EDIT_FEATURES
+from stage2_ml.classification import actor_split, evaluate
+from common.spark_utils import banner, get_spark, save_metrics, timed
 
 TUNE_SAMPLE = 0.10     # fraction of the TRAIN fold used for the grid search
 FOLDS = 3

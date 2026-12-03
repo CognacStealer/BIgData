@@ -13,7 +13,7 @@ from contextlib import contextmanager
 
 from pyspark.sql import SparkSession
 
-import config
+from common import config
 
 
 def get_spark(app_name: str) -> SparkSession:

@@ -4,7 +4,7 @@ Live EventStreams collector -- for the PRESENTATION demo (not the batch pipeline
 Connects to the Wikimedia recentchange SSE firehose and appends newline-JSON.
 Useful for showing the trained model scoring edits as they happen.
 
-  python src/stream_collector.py --minutes 5 --out data/raw/live.jsonl
+  python src/stage1_spark/stream_collector.py --minutes 5 --out data/raw/live.jsonl
 """
 import argparse
 import json

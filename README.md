@@ -64,19 +64,45 @@ Check the whole pipeline in ~2 minutes on a tiny slice of the real dump first:
 make smoke
 ```
 
-### Phase targets
+### Commands, by stage
 
-| Command | Script | Rubric phase |
+**Stage 1 · Assignment 2 — Spark foundations**
+
+| Command | Script | What it does |
 |---|---|---|
-| `make ingest` | `src/p00_ingest.py` | infrastructure: bz2 TSV → Parquet |
-| `make prepare` | `src/p03_prepare.py` | **Phase 3** cleaning, dedup, imputation, labels |
-| `make features` | `src/p04_features.py` | **Phase 4** feature engineering + TF-IDF/SVD |
-| `make classify` | `src/p05_classification.py` | **Phase 5a + 6** LR / RF / GBT |
-| `make cluster` | `src/p05_clustering.py` | **Phase 5b + 6** KMeans / Bisecting / GMM |
-| `make figures` | `src/p06_report.py` | **Phase 6** figures and comparison tables |
-| `make stream` | `src/stream_collector.py` | live demo collector |
-| `make ppt` | `src/make_ppt.py` | build the 23-slide presentation |
-| `make report` | `src/make_report.js` | build the 15-page report (.docx) |
+| `make ingest` | `stage1_spark/ingest.py` | bz2 TSV → Parquet |
+| `make prepare` | `stage1_spark/prepare.py` | clean, dedup, impute, label, null guard |
+| `make rdd` | `stage1_spark/rdd_processing.py` | RDD transformations + cross-API validation |
+| `make sql` | `stage1_spark/sql_analytics.py` | DataFrame API vs Spark SQL |
+| `make streaming` | `stage1_spark/structured_streaming.py` | Structured Streaming, 20 micro-batches |
+
+**Stage 2 · End-Sem Project — ML on Stage 1's table**
+
+| Command | Script | What it does |
+|---|---|---|
+| `make features` | `stage2_ml/features.py` | 35 features + TF-IDF/SVD |
+| `make classify` | `stage2_ml/classification.py` | LR / RF / GBT, actor-disjoint |
+| `make cluster` | `stage2_ml/clustering.py` | KMeans / Bisecting / GMM |
+| `make tune` | `stage2_ml/tuning.py` | CrossValidator grid search |
+| `make figures` | `stage2_ml/figures.py` | evaluation charts and tables |
+
+**Stage 3 · Combined — live classifier**
+
+| Command | Script | What it does |
+|---|---|---|
+| `make live-train` | `stage3_live/train.py` | train + save the live model |
+| `make live-calibrate` | `stage3_live/calibrate.py` | pick the decision threshold |
+| `make live-demo` | `stage3_live/demo.py` | **the demo** — dashboard at http://127.0.0.1:8765 |
+| `make live-demo-offline` | `stage3_live/demo.py --replay` | same demo from a saved capture — no internet needed |
+
+**Everything / documents**
+
+| Command | What it does |
+|---|---|
+| `make smoke` | Stage 1 → Stage 2 on 49k rows, ~1 min |
+| `make all` | the full pipeline, ~55 min |
+| `make report` · `make ppt` | end-sem report (15 pp) · deck (27 slides) |
+| `make report-a2` · `make ppt-a2` | Assignment 2 report (16 pp) · deck (22 slides) |
 
 Outputs: `reports/metrics/*.json|csv` and `reports/figures/*.png`.
 
@@ -147,38 +173,79 @@ descriptive summary, not a set of discovered natural classes.
 
 | File | Contents |
 |---|---|
-| `reports/MMDS_EndSem_Report.docx` | 15-page final report (Phase 8), generated from the metrics by `src/make_report.js` |
+| `reports/MMDS_EndSem_Report.docx` | 15-page final report (Phase 8), generated from the metrics by `src/reporting/make_report_endsem.js` |
 | `reports/MMDS_EndSem_Report.pdf` | the same report as PDF |
-| `reports/MMDS_EndSem_Wikimedia_Bot_Detection.pptx` | 23-slide presentation, generated from the metrics by `src/make_ppt.py` |
+| `reports/MMDS_EndSem_Wikimedia_Bot_Detection.pptx` | 23-slide presentation, generated from the metrics by `src/reporting/make_ppt_endsem.py` |
 | `reports/metrics/*.json` | per-phase metrics, including the full sweep |
 | `reports/metrics/classification_comparison.csv` | the table above |
 | `reports/metrics/cluster_profiles.csv` | per-cluster feature means |
 | `reports/figures/*.png` | 5 figures: SVD spectrum, model comparison, ROC/PR, silhouette sweep, cluster composition |
 
-## 4. Repository layout
+## 4. Repository layout — three stages, one codebase
+
+The code is organised by **stage**, and the stages build on each other. Assignment 2
+is not a separate project: it is Stage 1, and the end-semester project starts from
+the table it produces.
+
+```
+ STAGE 1 · Assignment 2          STAGE 2 · End-Sem Project        STAGE 3 · Combined
+ Spark foundations     ──table──▶ ML on Stage 1's table  ──model──▶ live bot classifier
+ src/stage1_spark/                src/stage2_ml/                    src/stage3_live/
+        │                                                                  ▲
+        └──────────────── Structured Streaming feeds Stage 3 ─────────────┘
+```
 
 ```
 BIgData/
-├── env.sh                     # source this first (JAVA_HOME, PYSPARK_PYTHON)
-├── Makefile                   # phase shortcuts
-├── requirements.txt
+├── env.sh                       source this first (Java, Python, PYTHONPATH=src)
+├── Makefile                     `make help` lists every target
+├── requirements.txt · package.json
+│
 ├── src/
-│   ├── config.py              # all paths, Spark tuning, model hyper-parameters
-│   ├── schema.py              # the 78-column dump schema, verified empirically
-│   ├── spark_utils.py         # session factory, timing, metric writing
-│   ├── p00_ingest.py          # TSV -> Parquet
-│   ├── p03_prepare.py         # Phase 3
-│   ├── p04_features.py        # Phase 4
-│   ├── p05_classification.py  # Phase 5a + 6
-│   ├── p05_clustering.py      # Phase 5b + 6
-│   ├── p06_report.py          # Phase 6
-│   ├── stream_collector.py    # live EventStreams demo
-│   └── run_all.py             # orchestrator
-├── tests/smoke_test.py        # full pipeline on a tiny real-data fixture
-├── docs/                      # see table below
-├── data/                      # raw, parquet, features (git-ignored)
-└── reports/figures|metrics/   # generated artefacts
+│   ├── common/                  shared by every stage
+│   │   ├── config.py            paths, Spark tuning, model settings
+│   │   ├── schema.py            the 78-column dump schema, verified empirically
+│   │   └── spark_utils.py       Spark session, timing, metric writing
+│   │
+│   ├── stage1_spark/            STAGE 1 · ASSIGNMENT 2 — get the data into Spark
+│   │   ├── ingest.py            bz2 TSV -> Parquet                    (Part C)
+│   │   ├── prepare.py           clean, label, null guard              (Part C)
+│   │   ├── rdd_processing.py    map / filter / flatMap / reduceByKey  (Part B)
+│   │   ├── sql_analytics.py     DataFrame API vs Spark SQL            (Part C)
+│   │   ├── structured_streaming.py  readStream + foreachBatch         (Part E)
+│   │   └── stream_collector.py  live Wikimedia SSE capture
+│   │
+│   ├── stage2_ml/               STAGE 2 · END-SEM PROJECT — ML on Stage 1's table
+│   │   ├── features.py          35 behavioural features + TF-IDF -> SVD
+│   │   ├── classification.py    LR / RF / GBT, actor-disjoint split
+│   │   ├── clustering.py        KMeans / BisectingKMeans / GMM
+│   │   ├── tuning.py            CrossValidator + ParamGridBuilder
+│   │   └── figures.py           evaluation charts and tables
+│   │
+│   ├── stage3_live/             STAGE 3 · BOTH COMBINED — classify edits live
+│   │   ├── live_features.py     features the live feed can supply
+│   │   ├── train.py             train + save a live-servable model
+│   │   ├── calibrate.py         choose the decision threshold
+│   │   ├── demo.py              Structured Streaming -> model -> dashboard
+│   │   └── dashboard/index.html
+│   │
+│   ├── reporting/               builds every report, deck and figure from metrics
+│   └── run_all.py               runs Stage 1 then Stage 2 in order
+│
+├── tests/smoke_test.py          Stage 1 -> Stage 2 on 49k real rows, ~1 min
+├── models/live_bot_rf/          the trained live model + its threshold
+├── templates/                   course slide template
+├── docs/                        written arguments (see below)
+└── reports/                     deliverables, metrics/*.json, figures/*.png
 ```
+
+**How the stages connect, concretely:**
+
+| From | To | What is handed over |
+|---|---|---|
+| `stage1_spark/prepare.py` | `stage2_ml/features.py` | `data/parquet/prepared/` — 10,987,077 cleaned, labelled edits |
+| `stage2_ml/` | `stage3_live/train.py` | the feature design and the evaluation discipline (actor-disjoint split) |
+| `stage1_spark/structured_streaming.py` | `stage3_live/demo.py` | the readStream + foreachBatch pattern that now carries live edits to the model |
 
 ## 5. Documentation
 

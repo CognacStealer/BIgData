@@ -6,7 +6,7 @@ Render the two diagrams the Assignment 2 brief names as deliverables:
 
 Written as figures rather than ASCII so they embed in the report and the deck.
 
-  source env.sh && python src/make_diagrams.py
+  source env.sh && python src/reporting/make_diagrams.py
 """
 import json
 
@@ -15,7 +15,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
-import config
+from common import config
 
 BLUE, DARK, ORANGE, GREY = "#4472C4", "#1F3864", "#ED7D31", "#767171"
 FILL, FILL2 = "#DEE7F7", "#FBE5D6"
@@ -107,14 +107,77 @@ def workflow(ing, rdd, prep, sql, clf):
 
     ax.text(0.5, 0.27, "every stage persists Parquet, so any stage re-runs alone",
             ha="center", fontsize=8.5, style="italic", color=GREY)
-    ax.text(0.5, 0.15,
-            "pb_rdd.py          p00_ingest.py -> p03_prepare.py -> pc_sql.py / "
-            "p04_features.py -> p05_*.py          reports/metrics/*.json",
-            ha="center", fontsize=8, color=DARK, family="monospace")
+    ax.text(0.5, 0.15, "src/stage1_spark/   ->   src/stage2_ml/   ->   reports/metrics/",
+            ha="center", fontsize=8.5, color=DARK, family="monospace")
     ax.text(0.5, 0.95, "Spark Analytics Workflow (Part D)",
             ha="center", va="top", fontsize=10.5, fontweight="bold", color=DARK)
     fig.tight_layout()
     out = config.FIGURES / "spark_workflow.png"
+    fig.savefig(out, dpi=150, bbox_inches="tight"); plt.close(fig)
+    return out
+
+
+def progression(prep, rdd, stm, clf_best, tun, live):
+    """How Assignment 2 (Stage 1) extends into the End-Sem project (Stage 2),
+    and how the two combine into the live classifier (Stage 3)."""
+    fig, ax = plt.subplots(figsize=(12, 6.2))
+    ax.set_xlim(-0.02, 1.02); ax.set_ylim(-0.2, 1); ax.axis("off")
+    ax.text(0.5, 0.975, "From Assignment 2 to the Final Project",
+            ha="center", va="top", fontsize=13, fontweight="bold", color=DARK)
+
+    stages = [
+        (0.000, "STAGE 1  ·  ASSIGNMENT 2", "Spark foundations", FILL2, ORANGE, [
+            "ingest: 951 MB bz2 -> Parquet",
+            f"prepare: clean + label, {prep['rows_final']/1e6:.1f} M rows",
+            "RDD: map / filter / flatMap",
+            "      reduceByKey",
+            "Spark SQL analytics",
+            f"Structured Streaming, {stm['batches_processed']} batches",
+            "src/stage1_spark/"]),
+        (0.365, "STAGE 2  ·  END-SEM PROJECT", "machine learning on Stage 1", FILL, BLUE, [
+            "35 features + 24-dim SVD",
+            "classification: LR / RF / GBT",
+            f"  best ROC-AUC {clf_best:.4f}",
+            "clustering: 3 algorithms, k=2..8",
+            "tuning: CrossValidator grid" if tun else "",
+            "actor-disjoint evaluation",
+            "src/stage2_ml/"]),
+        (0.730, "STAGE 3  ·  COMBINED", "a live bot classifier", "#E9F5EC", "#1F8A4C", [
+            "Stage 1's streaming",
+            "  + Stage 2's trained model",
+            "scores real Wikipedia edits",
+            "  as they arrive",
+            (f"live accuracy {100*live['accuracy']:.1f}%" if live else ""),
+            "browser dashboard",
+            "src/stage3_live/"]),
+    ]
+    W, H, Y = 0.27, 0.74, 0.10
+    for x, title, sub, fill, edge, lines in stages:
+        ax.add_patch(FancyBboxPatch((x, Y), W, H, boxstyle="round,pad=0.012",
+                                    linewidth=1.6, edgecolor=edge, facecolor=fill))
+        ax.text(x + W/2, Y + H - 0.04, title, ha="center", va="top",
+                fontsize=10.5, fontweight="bold", color=DARK)
+        ax.text(x + W/2, Y + H - 0.10, sub, ha="center", va="top",
+                fontsize=9, style="italic", color=GREY)
+        body = [l for l in lines if l]
+        for i, ln in enumerate(body):
+            last = i == len(body) - 1
+            ax.text(x + 0.022, Y + H - 0.185 - i * 0.068, ln, ha="left", va="top",
+                    fontsize=8.6 if last else 9.2,
+                    family="monospace" if last else None,
+                    color=edge if last else "#333333",
+                    fontweight="bold" if last else "normal")
+
+    arrow(ax, (0.287, 0.47), (0.358, 0.47))
+    ax.text(0.3225, 0.51, "cleaned\ntable", ha="center", va="bottom", fontsize=8, color=GREY)
+    arrow(ax, (0.652, 0.47), (0.723, 0.47))
+    ax.text(0.6875, 0.51, "trained\nmodel", ha="center", va="bottom", fontsize=8, color=GREY)
+    ax.add_patch(FancyArrowPatch((0.135, Y), (0.865, Y), connectionstyle="arc3,rad=0.22",
+                                 arrowstyle="-|>", mutation_scale=13, linewidth=1.3,
+                                 color=ORANGE, linestyle="--"))
+    ax.text(0.5, -0.17, "Stage 1's Structured Streaming feeds Stage 3",
+            ha="center", fontsize=8.5, color=ORANGE, style="italic")
+    out = config.FIGURES / "project_progression.png"
     fig.savefig(out, dpi=150, bbox_inches="tight"); plt.close(fig)
     return out
 
@@ -126,6 +189,9 @@ def main():
     best = clf["results"][clf["best_model"]]["roc_auc"]
     print(" ", architecture())
     print(" ", workflow(ing, rdd, prep, sql, best))
+    opt = lambda n: j(n) if (config.METRICS / f"{n}.json").exists() else None
+    print(" ", progression(prep, rdd, j("pe_streaming"), best,
+                           opt("p05_tuning"), opt("pf_live_demo")))
 
 
 if __name__ == "__main__":

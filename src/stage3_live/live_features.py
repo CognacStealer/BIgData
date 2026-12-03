@@ -10,7 +10,7 @@ SSE feed actually carries:
 
     timestamp  namespace  minor  comment  length_old  length_new  user  bot
 
-The batch model in p05_classification.py uses richer columns -- per-user
+The batch model in stage2_ml/classification.py uses richer columns -- per-user
 cadence, page revision counts, account age, revision tags -- none of which the
 live feed sends. Those features cannot be computed for an arriving event, so a
 separate, smaller model is trained here rather than pretending the batch model

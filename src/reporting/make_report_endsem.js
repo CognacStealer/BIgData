@@ -3,7 +3,7 @@
  *
  * Every figure, table and number is read from the pipeline's own output, so the
  * report cannot drift out of sync with the run that produced it. Regenerate
- * after any re-run:   node src/make_report.js
+ * after any re-run:   node src/reporting/make_report_endsem.js
  */
 const fs = require("fs");
 const path = require("path");
@@ -13,7 +13,7 @@ const {
   TableCell, TableRow, TextRun, WidthType,
 } = require("docx");
 
-const ROOT = path.resolve(__dirname, "..");
+const ROOT = path.resolve(__dirname, "..", "..");   // src/reporting/ -> project root
 const M = path.join(ROOT, "reports", "metrics");
 const F = path.join(ROOT, "reports", "figures");
 const OUT = path.join(ROOT, "reports", "MMDS_EndSem_Report.docx");
@@ -226,6 +226,10 @@ children.push(p(
 ));
 
 // --- 3 problem statement ---
+children.push(h2("1.1 Relation to Assignment 2"));
+children.push(p(
+  "This project is the second of three stages built on one codebase. Assignment 2 (Stage 1, `src/stage1_spark/`) established the Spark foundation: ingesting the dump into Parquet, cleaning and labelling it with DataFrames, and exercising RDD transformations, Spark SQL and Structured Streaming. This project (Stage 2, `src/stage2_ml/`) begins where that stage ends — every model here is trained on the cleaned, labelled table Assignment 2 produces, so the preprocessing in Section 5 is shared work rather than a repetition. Stage 3 (`src/stage3_live/`) then joins the two: Assignment 2's Structured Streaming carries live Wikipedia edits to this project's trained model."
+));
 children.push(h1("2. Problem Statement"));
 children.push(p("The project addresses two formally distinct tasks:"));
 children.push(...bullets([
@@ -350,7 +354,7 @@ children.push(...code([
   '          F.coalesce("page_namespace", "page_namespace_historical"))',
   '        .withColumn("page_title",',
   '          F.coalesce("page_title", "page_title_historical")))',
-], "src/p03_prepare.py"));
+], "src/stage1_spark/prepare.py"));
 children.push(h2("5.2 Duplicates and missing values"));
 children.push(p(
   `De-duplication uses \`revision_id\`, the natural key for an edit; the all-time dump can repeat a revision where a page was deleted and later restored. In this snapshot ${N(prep.duplicates_removed)} duplicate records were found, and ${N(prep.null_key_rows_removed)} records were removed for lacking a structural key after historical recovery.`
@@ -387,7 +391,7 @@ children.push(...code([
   'bad = {c: v for c, v in remaining.items() if v}',
   'if bad:',
   '    raise SystemExit(f"FATAL: nulls remain in feature inputs: {bad}")',
-], "src/p03_prepare.py"));
+], "src/stage1_spark/prepare.py"));
 children.push(h2("5.4 Label definitions"));
 children.push(p(
   "`label_bot` is 1 where `event_user_is_bot_by` is non-empty, indicating the acting account is flagged automated by group membership or by the bot-name registry. `label_reverted` is 1 where `revision_is_identity_reverted` is true. Neither is a deterministic function of any engineered feature, which is the property that makes the supervised task meaningful."
@@ -461,7 +465,7 @@ children.push(...code([
   '    cut = int(train_fraction * 100)',
   '    return (df.filter(F.col("_bucket") < cut).drop("_bucket"),',
   '            df.filter(F.col("_bucket") >= cut).drop("_bucket"))',
-], "src/p05_classification.py"));
+], "src/stage2_ml/classification.py"));
 children.push(p(
   `A consequence worth noting is that the class balance differs between folds — ${pct(clf.train_bot_rate, 1)} positive in training against ${pct(clf.test_bot_rate, 1)} in test. This is inherent to actor-disjoint splitting on a corpus where a small number of accounts own a large share of edits: whichever fold receives the highest-volume bots dominates its own positive rate. The split remains correct and the evaluation honest; the asymmetry simply reflects the true structure of the data.`
 ));
@@ -501,7 +505,7 @@ if (tun) {
     '                    evaluator=BinaryClassificationEvaluator(',
     '                        labelCol="label_bot", metricName="areaUnderROC"),',
     '                    numFolds=3, parallelism=2, seed=42)',
-  ], "src/p05_tuning.py"));
+  ], "src/stage2_ml/tuning.py"));
   children.push(p(
     `A ${tun.grid_results.length}-point grid at 3 folds is ${tun.grid_results.length * 3} full pipeline fits, which is unaffordable on 8.6 million rows. The search therefore runs on a 10% sample **of the training fold only**; the winning configuration is then refitted on the full training fold and scored once on the untouched test fold. The test set is never sampled and never seen during the search, so the result stays comparable with Section 8.1.`
   ));
@@ -648,7 +652,7 @@ if (stm) {
     'q1 = (stream.writeStream.foreachBatch(per_batch)',
     '      .option("checkpointLocation", str(CHECKPOINT / "q1"))',
     '      .trigger(processingTime="2 seconds").start())',
-  ], "src/pe_streaming.py"));
+  ], "src/stage1_spark/structured_streaming.py"));
   children.push(p(
     `The run processed **${N(stm.rows_processed)} records in ${stm.batches_processed} micro-batches** with no loss, while a second concurrent query maintained watermarked event-time windows. A file source was chosen over a socket because a socket source is not fault-tolerant and dies with its producer, whereas the file source checkpoints its offsets and is restartable.`
   ));

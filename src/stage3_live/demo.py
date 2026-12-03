@@ -14,8 +14,8 @@ Two sources:
 Because every event carries its own `bot` flag, each prediction is graded
 against ground truth the instant it is made.
 
-  source env.sh && python src/pf_live_demo.py                  # live, dashboard
-  source env.sh && python src/pf_live_demo.py --replay         # offline
+  source env.sh && python src/stage3_live/demo.py                  # live, dashboard
+  source env.sh && python src/stage3_live/demo.py --replay         # offline
 """
 import argparse
 import http.server
@@ -35,9 +35,9 @@ from pyspark.sql import functions as F
 from pyspark.sql.types import (BooleanType, LongType, StringType, StructField,
                                StructType)
 
-import config
-from live_features import add_live_features
-from spark_utils import get_spark
+from common import config
+from stage3_live.live_features import add_live_features
+from common.spark_utils import get_spark, save_metrics
 
 URL = "https://stream.wikimedia.org/v2/stream/recentchange"
 UA = "MMD-term-project/1.0 (student coursework; contact via course staff)"
@@ -45,7 +45,7 @@ MODEL_DIR = config.ROOT / "models" / "live_bot_rf"
 THRESH_FILE = MODEL_DIR / "threshold.json"
 WATCH = config.ROOT / "data" / "live_in"
 CKPT = config.ROOT / "data" / "live_ckpt"
-DASH_SRC = config.ROOT / "src" / "live_dashboard"
+DASH_SRC = config.ROOT / "src" / "stage3_live" / "dashboard"
 DASH_RUN = config.ROOT / "data" / "live_dash"
 REPLAY_FILE = config.ROOT / "data" / "raw" / "live.jsonl"
 BINS = 20
@@ -231,7 +231,7 @@ def make_handler(model, show, thresh):
 def load_threshold():
     """Spark's `prediction` column hardcodes 0.5, which makes this model answer
     "human" to almost everything on live data. Use the cutoff chosen by
-    src/pf_live_calibrate.py on a labelled live sample."""
+    src/stage3_live/calibrate.py on a labelled live sample."""
     if THRESH_FILE.exists():
         return float(json.loads(THRESH_FILE.read_text())["threshold"])
     print(f"{C['y']}  [warn] no threshold.json; falling back to 0.5 "
@@ -317,6 +317,11 @@ def main():
           f"{100*prec:6.2f}%   recall {100*rec:6.2f}%")
     print(f"  TP {tp}  FP {fp}  FN {fn}  TN {tn}")
     print(rule("═"))
+    save_metrics("pf_live_demo", {
+        "source": META["source"], "threshold": thresh,
+        "edits": STATE["n"], "micro_batches": STATE["batches"],
+        "accuracy": STATE["correct"] / n, "precision": prec, "recall": rec,
+        "tp": tp, "fp": fp, "fn": fn, "tn": tn})
     if not args.no_serve:
         print(f"  dashboard stays up — Ctrl+C to exit", flush=True)
         try:

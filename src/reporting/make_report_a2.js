@@ -8,7 +8,7 @@
  *
  * Every figure, table and number is read from the pipeline's own output, so the
  * report cannot drift out of sync with the run that produced it. Regenerate
- * after any re-run:   node src/make_report.js
+ * after any re-run:   node src/reporting/make_report_endsem.js
  */
 const fs = require("fs");
 const path = require("path");
@@ -18,7 +18,7 @@ const {
   TableCell, TableRow, TextRun, WidthType,
 } = require("docx");
 
-const ROOT = path.resolve(__dirname, "..");
+const ROOT = path.resolve(__dirname, "..", "..");   // src/reporting/ -> project root
 const M = path.join(ROOT, "reports", "metrics");
 const F = path.join(ROOT, "reports", "figures");
 const OUT = path.join(ROOT, "reports", "Assignment2_Spark_Report.docx");
@@ -275,7 +275,7 @@ children.push(...code([
   '  "spark.serializer": "org.apache.spark.serializer.KryoSerializer",',
   '}',
   'MASTER = "local[*]"',
-], "src/config.py"));
+], "src/common/config.py"));
 children.push(p(
   "Spark's default of 200 shuffle partitions is tuned for clusters; on 12 cores it produces tiny tasks dominated by scheduling overhead. We set 48, roughly four times the core count. Adaptive Query Execution is enabled so that post-shuffle partition counts are corrected at runtime rather than guessed in advance, and so that skewed partitions are split automatically."
 ));
@@ -301,7 +301,7 @@ children.push(p(
 // ------------------------------------------------ 6 RDD-BASED PROCESSING
 children.push(h1("4. RDD-Based Processing"));
 children.push(p(
-  "The RDD phase (`src/pb_rdd.py`) operates on the raw compressed dump with Spark's low-level API, giving explicit control over partitioning, caching and the transformation chain."
+  "The RDD phase (`src/stage1_spark/rdd_processing.py`) operates on the raw compressed dump with Spark's low-level API, giving explicit control over partitioning, caching and the transformation chain."
 ));
 children.push(h2("4.1 RDD creation and parsing"));
 children.push(...code([
@@ -311,7 +311,7 @@ children.push(...code([
   'revs = (parsed.filter(lambda r: r[0] == "revision")',
   '              .map(lambda r: r[1:])',
   '              .persist(StorageLevel.MEMORY_AND_DISK))',
-], "src/pb_rdd.py"));
+], "src/stage1_spark/rdd_processing.py"));
 children.push(p(
   `\`textFile\` requested a floor of 24 partitions and Spark produced **${rdd.num_partitions}**, because bzip2 is splittable and Spark sizes splits from the file itself. \`minPartitions\` is a lower bound, not an instruction.`
 ));
@@ -331,7 +331,7 @@ children.push(...code([
   '             .map(lambda w: (w, 1))',
   '             .reduceByKey(lambda a, b: a + b)',
   '             .persist(StorageLevel.MEMORY_AND_DISK))',
-], "src/pb_rdd.py"));
+], "src/stage1_spark/rdd_processing.py"));
 children.push(p(
   `The \`flatMap\` expands ${N(rdd.num_revisions)} comments into individual tokens, yielding **${N(rdd.total_comment_tokens)} tokens** after stop-word removal. \`reduceByKey\` then aggregates them. Note that \`words\` is consumed twice — once summed, once ordered — so it is persisted; without that the entire tokenisation would run twice.`
 ));
@@ -432,7 +432,7 @@ children.push(...code([
   '    SELECT page_namespace, COUNT(*) AS edits',
   '    FROM wikimedia_edits GROUP BY page_namespace',
   '    ORDER BY edits DESC LIMIT 10""")',
-], "src/pc_sql.py"));
+], "src/stage1_spark/sql_analytics.py"));
 children.push(p(
   `Measured on the same data, the DataFrame API took **${sql.df_api_seconds.toFixed(2)} s** and the equivalent SQL **${sql.sql_seconds.toFixed(2)} s**. The two are not alternatives with different performance: both are parsed into the same Catalyst logical plan and compiled to the same physical plan. The choice is one of expression, not efficiency.`
 ));
@@ -498,14 +498,14 @@ children.push(...code([
   '                            |',
   '                            v',
   'RDD PROCESSING       sc.textFile(minPartitions=24) -> ' + rdd.num_partitions + ' partitions',
-  '   src/pb_rdd.py     map(parse) -> filter(entity=="revision")',
+  '   src/stage1_spark/rdd_processing.py     map(parse) -> filter(entity=="revision")',
   '                     persist(MEMORY_AND_DISK)',
   '                     flatMap(tokens) -> reduceByKey(add)',
   '                            |',
   '                            v',
-  'DATAFRAME PROCESSING p00_ingest.py   TSV -> Parquet, ' + ing.columns_kept + ' of 78 cols',
-  '   src/p03_prepare   p03_prepare.py  dedup, coalesce, impute, label',
-  '   src/pc_sql.py     createOrReplaceTempView("wikimedia_edits")',
+  'DATAFRAME PROCESSING stage1_spark/ingest.py   TSV -> Parquet, ' + ing.columns_kept + ' of 78 cols',
+  '   src/p03_prepare   stage1_spark/prepare.py  dedup, coalesce, impute, label',
+  '   src/stage1_spark/sql_analytics.py     createOrReplaceTempView("wikimedia_edits")',
   '                     groupBy / agg / orderBy  +  spark.sql(...)',
   '                            |',
   '                            v',
@@ -522,20 +522,20 @@ children.push(p(
   "Second, every stage writes Parquet before the next begins. A change to feature engineering re-runs in minutes rather than repeating the bz2 decompression upstream, and the document generators read only the JSON metrics, so the deck and this report rebuild in seconds without starting Spark at all."
 ));
 children.push(table(["Stage", "Script", "Reads", "Writes"], [
-  ["Ingest", "`p00_ingest.py`", "raw bz2 TSV", "`data/parquet/revisions/`"],
-  ["RDD analytics", "`pb_rdd.py`", "raw bz2 TSV", "`metrics/pb_rdd.json`"],
-  ["Prepare", "`p03_prepare.py`", "`revisions/`", "`data/parquet/prepared/`"],
-  ["SQL analytics", "`pc_sql.py`", "`prepared/`", "`metrics/pc_sql.json`"],
-  ["Features", "`p04_features.py`", "`prepared/`", "`data/features/`"],
-  ["Models", "`p05_*.py`", "`features/`", "`metrics/p05_*.json`"],
-  ["Streaming", "`pe_streaming.py`", "`prepared/` (replay)", "`metrics/pe_streaming.json`"],
+  ["Ingest", "`stage1_spark/ingest.py`", "raw bz2 TSV", "`data/parquet/revisions/`"],
+  ["RDD analytics", "`stage1_spark/rdd_processing.py`", "raw bz2 TSV", "`metrics/pb_rdd.json`"],
+  ["Prepare", "`stage1_spark/prepare.py`", "`revisions/`", "`data/parquet/prepared/`"],
+  ["SQL analytics", "`stage1_spark/sql_analytics.py`", "`prepared/`", "`metrics/pc_sql.json`"],
+  ["Features", "`stage2_ml/features.py`", "`prepared/`", "`data/features/`"],
+  ["Models", "`stage2_ml/*.py`", "`features/`", "`metrics/p05_*.json`"],
+  ["Streaming", "`stage1_spark/structured_streaming.py`", "`prepared/` (replay)", "`metrics/pe_streaming.json`"],
 ], [1, 1.3, 1.2, 1.6], { size: 17 }));
 children.push(p(""));
 
 // ---------------------------------------------- 8 STRUCTURED STREAMING
 children.push(h1("7. Structured Streaming"));
 children.push(p(
-  "The streaming phase (`src/pe_streaming.py`) demonstrates incremental processing. A producer thread writes bursts of real revision records as JSON files into a watch directory; Spark reads that directory as a **file source**, processing each file as a micro-batch."
+  "The streaming phase (`src/stage1_spark/structured_streaming.py`) demonstrates incremental processing. A producer thread writes bursts of real revision records as JSON files into a watch directory; Spark reads that directory as a **file source**, processing each file as a micro-batch."
 ));
 children.push(p(
   "A file source was chosen over a socket source deliberately. A socket source is not fault-tolerant and dies with its producer, which makes a headless run unreproducible. The file source tracks offsets in a checkpoint directory, is restartable, and is a genuine Structured Streaming source."
@@ -556,7 +556,7 @@ children.push(...code([
   '                  .groupBy(F.window("event_timestamp", "365 days"))',
   '                  .agg(F.count("*").alias("edits"),',
   '                       F.avg("label_bot").alias("bot_share")))',
-], "src/pe_streaming.py"));
+], "src/stage1_spark/structured_streaming.py"));
 children.push(p(
   "A schema must be supplied explicitly: Structured Streaming cannot infer one, because inference requires reading data that has not arrived yet. Two queries run concurrently against the same stream — a `foreachBatch` sink computing per-batch and running totals, and a windowed aggregation over **event time** rather than arrival time, bounded by a watermark that limits how long state is retained for late records."
 ));
@@ -616,7 +616,7 @@ children.push(p(
 ));
 children.push(h2("7.4 Live ingestion"));
 children.push(p(
-  "A separate collector (`src/stream_collector.py`) holds a long-lived HTTP connection to the Wikimedia Recent Changes feed, which publishes every edit across all projects over Server-Sent Events, and appends selected fields as JSON Lines. A 30-second run captured **910 events**, of which 413 carried `\"bot\": true` — confirming both the ~30 events/second platform rate quoted in Section 1 and that the bot label used for supervised training is present on the live feed."
+  "A separate collector (`src/stage1_spark/stream_collector.py`) holds a long-lived HTTP connection to the Wikimedia Recent Changes feed, which publishes every edit across all projects over Server-Sent Events, and appends selected fields as JSON Lines. A 30-second run captured **910 events**, of which 413 carried `\"bot\": true` — confirming both the ~30 events/second platform rate quoted in Section 1 and that the bot label used for supervised training is present on the live feed."
 ));
 children.push(p(
   "The collector is deliberately not a Spark job: it is the ingestion tap, and Structured Streaming consumes the files it rotates into place."
@@ -706,6 +706,11 @@ children.push(...bullets([
 ]));
 
 // --------------------------------------------------------- 11 REFERENCES
+children.push(h2("9.2 Continuation in the End-Semester Project"));
+children.push(p(
+  "This assignment is the first stage of a single project. Its output — the cleaned, labelled table of " + N(prep.rows_final) + " revisions — is the direct input to the end-semester project, which engineers behavioural features on it and trains MLlib classifiers that separate automated from human editing at ROC-AUC " + f4(best.roc_auc) + ". The Structured Streaming built here then becomes the delivery path for that model: a third stage streams live Wikipedia edits through it and grades each prediction against the feed's own bot flag."
+));
+children.push(...figure("project_progression.png", "Figure 3. Assignment 2 (Stage 1) feeds the end-semester project (Stage 2); the two combine in the live classifier (Stage 3).", 5.6));
 children.push(h1("10. References"));
 const refs = [
   "Wikimedia Foundation. MediaWiki History Dumps, snapshot 2026-10. https://dumps.wikimedia.org/other/mediawiki_history/ (CC0).",

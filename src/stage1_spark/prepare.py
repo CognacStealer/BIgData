@@ -16,8 +16,8 @@ Also defines the two supervised LABELS:
 from pyspark.sql import functions as F
 from pyspark.sql.types import IntegerType, LongType, TimestampType
 
-import config
-from spark_utils import get_spark, timed, banner, save_metrics
+from common import config
+from common.spark_utils import get_spark, timed, banner, save_metrics
 
 BOOL_COLS = [
     "page_namespace_is_content", "page_is_redirect",

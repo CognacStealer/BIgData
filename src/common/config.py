@@ -1,7 +1,7 @@
 """Central configuration. Every phase imports paths from here."""
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]   # src/common/config.py -> project root
 
 DATA_RAW      = ROOT / "data" / "raw"
 DATA_PARQUET  = ROOT / "data" / "parquet"
