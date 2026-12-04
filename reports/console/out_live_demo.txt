@@ -1,0 +1,33 @@
+[90m════════════════════════════════════════════════════════════════════════════════════════════════════[0m
+[1m  LIVE BOT CLASSIFICATION — replay of saved capture[0m
+  threshold 0.12  ·  1.2 min  ·  15 edits per micro-batch
+[90m════════════════════════════════════════════════════════════════════════════════════════════════════[0m
+[92m  [feed] replaying 451 captured edits from live.jsonl[0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[1m  MICRO-BATCH 1  — 15 edits scored[0m
+  [92m✓[0m [93mBOT  [0m p=0.887 actual=bot   [90marzwiki      InternetArchiveBot[0m
+  [92m✓[0m [93mBOT  [0m p=0.242 actual=bot   [90mcommonswiki  SchlurcherBot     [0m
+  [92m✓[0m [93mBOT  [0m p=0.191 actual=bot   [90mitwiki       CheckWikiBOT      [0m
+  [91m✗[0m [94mHUMAN[0m p=0.095 actual=bot   [90menwiki       SDZeroBot         [0m
+[1m  running: 15 classified | accuracy 80.0%[0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[1m  MICRO-BATCH 2  — 15 edits scored[0m
+  [92m✓[0m [93mBOT  [0m p=0.244 actual=bot   [90mcommonswiki  SchlurcherBot     [0m
+  [92m✓[0m [94mHUMAN[0m p=0.066 actual=human [90mwikidatawiki Gerwoman          [0m
+  [91m✗[0m [94mHUMAN[0m p=0.095 actual=bot   [90menwiki       SDZeroBot         [0m
+  [92m✓[0m [94mHUMAN[0m p=0.060 actual=human [90mwikidatawiki Kippelboy         [0m
+[1m  running: 30 classified | accuracy 80.0%[0m
+  ...
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[1m  MICRO-BATCH 72  — 15 edits scored[0m
+  [91m✗[0m [93mBOT  [0m p=0.456 actual=human [90mzhwiki       Jacklamf1d14      [0m
+  [92m✓[0m [94mHUMAN[0m p=0.070 actual=human [90mplwiki       Dariusz-Rajtor-200[0m
+  [91m✗[0m [93mBOT  [0m p=0.259 actual=human [90mnlwiki       Jelle138          [0m
+  [92m✓[0m [93mBOT  [0m p=0.461 actual=bot   [90mtrwiki       InternetArchiveBot[0m
+[1m  running: 1,080 classified | accuracy 88.1%[0m
+[90m════════════════════════════════════════════════════════════════════════════════════════════════════[0m
+[1m  FINAL — 1,080 edits in 72 micro-batches[0m
+  accuracy  88.06%   precision  82.43%   recall  93.43%
+  TP 455  FP 97  FN 32  TN 496
+[90m════════════════════════════════════════════════════════════════════════════════════════════════════[0m
+  -> wrote reports/metrics/pf_live_demo.json

@@ -1,0 +1,33 @@
+========================================================================
+RDD-BASED PROCESSING
+========================================================================
+  partitions: 30
+[count revisions (forces the parse)] start
+[count revisions (forces the parse)] done in 68.9s
+  revisions: 11,023,987
+[edits per namespace] start
+[edits per namespace] done in 3.0s
+  top namespaces: [('0', 7821994), ('3', 894246), ('14', 661036), ('2', 552165), ('10', 402717)]
+[most active editors] start
+[most active editors] done in 3.8s
+  top editors: [('Auntof6', 335023), ('TDKR Chicago 101', 262741), ('Djsasso', 257359), ('MathXplore', 193377), ('InternetArchiveBot', 170419)]
+[comment word count (flatMap)] start
+[comment word count (flatMap)] done in 16.1s
+  comment tokens: 51,663,267
+  top words: [('robot', 1615801), ('adding', 1428633), ('talk', 1131878), ('category', 1069091), ('user', 824609), ('hotcat', 765561)]
+[bot / anon / revert aggregates] start
+[bot / anon / revert aggregates] done in 6.8s
+   human: 8,419,962 edits, revert rate 16.04%
+     bot: 2,604,025 edits, revert rate 7.69%
+  anonymous: 2,044,198 edits, revert rate 36.68%
+
+========================================================================
+OUTPUT VALIDATION: RDD vs DataFrame
+========================================================================
+  [PASS] revision rows  RDD   11,023,987  DF   10,987,077  delta  36,910
+         expected: RDD exceeds DF by the null-key rows dropped
+  [PASS] bot edits      RDD    2,604,025  DF    2,598,870  delta   5,155
+         expected: 0 <= delta <= rows dropped
+
+  All cross-API checks reconciled.
+  -> wrote reports/metrics/pb_rdd.json

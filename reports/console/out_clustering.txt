@@ -1,0 +1,27 @@
+========================================================================
+PHASE 5b + 6: Clustering (editor behaviour)
+========================================================================
+  editors with >= 5 edits: 108,954
+  kmeans k=2           silhouette=0.1780  sizes=[61186, 47768]
+  kmeans k=3           silhouette=0.1311  sizes=[60075, 30350, 18529]
+  kmeans k=4           silhouette=0.1162  sizes=[47742, 32775, 16310, 12127]
+  kmeans k=5           silhouette=0.0851  sizes=[39329, 26559, 16012, 14908, 12146]
+  kmeans k=6           silhouette=0.1325  sizes=[35077, 21911, 21604, 15437, 13221, 1704]
+  kmeans k=7           silhouette=0.1786  sizes=[40715, 22362, 16161, 15383, 12802, 1523, 8]
+  kmeans k=8           silhouette=0.1495  sizes=[29293, 19527, 19038, 15340, 14579, 10056, 1113, 8]
+  bisecting_kmeans k=2 DEGENERATE (collapsed to 1 cluster) - skipped
+  bisecting_kmeans k=3 silhouette=0.3406  sizes=[82951, 26003]
+  bisecting_kmeans k=4 silhouette=0.1031  sizes=[58013, 26003, 24938]
+  bisecting_kmeans k=5 silhouette=0.1458  sizes=[58013, 24938, 24890, 1113]
+  bisecting_kmeans k=6 silhouette=0.0642  sizes=[29754, 28259, 24938, 24890, 1113]
+  bisecting_kmeans k=7 silhouette=0.0430  sizes=[29754, 28259, 24890, 12549, 12389, 1113]
+  bisecting_kmeans k=8 silhouette=0.0657  sizes=[29754, 28259, 14560, 12549, 12389, 10330, 1113]
+  gaussian_mixture k=2 silhouette=0.1132  sizes=[65243, 43711]
+  gaussian_mixture k=3 silhouette=0.2658  sizes=[82004, 21255, 5695]
+  gaussian_mixture k=4 silhouette=0.0711  sizes=[53505, 40067, 13447, 1935]
+  gaussian_mixture k=5 silhouette=0.0778  sizes=[44856, 44575, 17160, 1802, 561]
+  gaussian_mixture k=6 silhouette=0.1288  sizes=[63723, 39033, 3439, 2311, 441, 7]
+  gaussian_mixture k=7 silhouette=0.1487  sizes=[60778, 21684, 19969, 5645, 558, 286, 34]
+  gaussian_mixture k=8 silhouette=0.0721  sizes=[38418, 34464, 19578, 13202, 1857, 840, 548, 47]
+
+  BEST: bisecting_kmeans_k3  silhouette=0.3406

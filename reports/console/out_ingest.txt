@@ -1,0 +1,14 @@
+========================================================================
+PHASE 0: raw TSV -> Parquet
+========================================================================
+[profile raw (single pass)] start
+  raw rows: 15,201,370
+  wiki_db distinct: ['simplewiki']
+  event_entity breakdown:
+      revision: 11,023,987
+          page: 2,231,160
+          user: 1,946,223
+[write parquet] start
+[write parquet] done in 102.1s
+  revision rows written: 11,023,987
+  -> wrote reports/metrics/p00_ingest.json

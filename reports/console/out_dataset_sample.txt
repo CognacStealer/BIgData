@@ -1,0 +1,15 @@
+>>> df = spark.read.parquet('data/parquet/prepared')   # 10,987,077 rows x 31 columns
+>>> df.select(<9 of 31 columns, short aliases>).show(8, truncate=False)
++-------------------+------------------+------------------+---+----------+-----+------------------------+---------+--------+
+|timestamp          |user              |page              |ns |bytes_diff|minor|comment                 |label_bot|reverted|
++-------------------+------------------+------------------+---+----------+-----+------------------------+---------+--------+
+|2024-03-05 01:47:10|122.56.171.157    |2021_Formula_On...|0  |37        |false|                        |0        |0       |
+|2024-03-05 01:51:32|2601:CF:8200:58...|Truck             |0  |79        |false|                        |0        |1       |
+|2024-03-05 03:50:48|MathXplore        |MathXplore/QD_log |2  |151       |false|Logging quick deletio...|0        |0       |
+|2024-03-05 04:09:20|2603:7081:7C01:...|Paige_DeSorbo     |0  |-3        |false|                        |0        |0       |
+|2024-03-05 06:43:41|RussBot           |Stéphane_Richard  |0  |1         |true |Bot: Change redirecte...|1        |0       |
+|2024-03-05 12:10:03|InternetArchiveBot|American_Commun...|0  |294       |false|Rescuing 2 sources an...|1        |0       |
+|2024-03-05 15:12:23|Hazard-Bot        |Sandbox           |4  |-872      |true |Bot: Automatically cl...|1        |1       |
+|2024-03-05 16:13:21|Citation bot      |Bladel            |0  |-1        |false|Altered title. | [[:e...|1        |0       |
++-------------------+------------------+------------------+---+----------+-----+------------------------+---------+--------+
+

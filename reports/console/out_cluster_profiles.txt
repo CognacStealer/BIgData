@@ -1,0 +1,6 @@
+  cluster profiles (key columns):
+ cluster  n_editors  mean_edits  bot_share  e_gap_cv  e_night_ratio  e_minor_ratio  e_reverted_ratio  e_edits_per_active_day  e_cmt_section_ratio
+       0      82951        12.5     0.0007     1.727          0.198          0.026             0.396                   7.104                0.204
+       1      26003       344.1     0.0132     3.661          0.201          0.208             0.166                  10.533                0.186
+
+  bot-vs-human purity of best partition: 0.9963

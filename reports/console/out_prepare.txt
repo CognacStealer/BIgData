@@ -1,0 +1,42 @@
+========================================================================
+PHASE 3: Data Preparation
+========================================================================
+  input revision rows: 11,023,987
+[deduplicate on revision_id] start
+[deduplicate on revision_id] done in 3.6s
+  after dedup: 11,023,987  (removed 0)
+
+  null counts (non-zero only):
+    revision_seconds_to_identity_revert            9,473,072 (85.93%)
+    event_user_is_bot_by                           8,419,962 (76.38%)
+    revision_tags                                  7,546,763 (68.46%)
+    event_user_groups                              6,911,617 (62.70%)
+    event_comment                                  2,940,518 (26.67%)
+    event_user_registration_timestamp              2,325,416 (21.09%)
+    event_user_seconds_since_previous_revision     2,241,578 (20.33%)
+    event_user_id                                  2,048,747 (18.58%)
+    event_user_revision_count                      2,048,747 (18.58%)
+    revision_parent_id                             245,733 (2.23%)
+    page_revision_count                            35,714 (0.32%)
+    page_id                                        35,707 (0.32%)
+    revision_text_bytes_diff                       26,554 (0.24%)
+    revision_text_bytes                            17,126 (0.16%)
+    event_user_text                                6,553 (0.06%)
+    page_title                                     1,203 (0.01%)
+    page_namespace                                 1,203 (0.01%)
+
+  after dropping rows with null keys: 10,987,077 (removed 36,910)
+
+  null guard passed: all feature-input columns are null-free
+[write prepared parquet] start
+[write prepared parquet] done in 67.3s
+
+  label cross-tab (label_bot, label_reverted, count):
+    bot=0 reverted=0: 7,037,470
+    bot=0 reverted=1: 1,350,737
+    bot=1 reverted=0: 2,398,692
+    bot=1 reverted=1: 200,178
+
+  bot edits      : 2,598,870 (23.65%)
+  reverted edits : 1,550,915 (14.12%)
+  -> wrote reports/metrics/p03_prepare.json

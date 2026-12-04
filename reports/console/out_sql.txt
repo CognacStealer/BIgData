@@ -1,0 +1,31 @@
+========================================================================
+DATAFRAME ANALYTICS AND SPARK SQL
+========================================================================
+
+  rows: 10,987,077  columns: 31
+[DataFrame groupBy namespace] start
+[DataFrame groupBy namespace] done in 1.0s
+    ns   0 Article     7,799,888 bot  23.2%  revert  12.8%
+    ns   3 User talk     893,306 bot  18.5%  revert  11.2%
+    ns  14 Category      659,831 bot  53.5%  revert   3.7%
+    ns   2 User          550,127 bot  27.2%  revert  30.0%
+    ns  10 Template      401,997 bot  20.1%  revert  10.2%
+[Spark SQL groupBy namespace (same query)] start
+[Spark SQL groupBy namespace (same query)] done in 0.7s
+  DataFrame API 1.02s vs Spark SQL 0.66s (same Catalyst plan)
+
+    label_bot=0: 8,388,207 (76.3%) revert 16.10%
+    label_bot=1: 2,598,870 (23.7%) revert 7.70%
+
+  busiest year: 2012 with 771,344 edits (45.3% bot)
+
+  busiest month since 2024: 2025-05 (73,831 edits, 6.5% bot)
+
+  top article: {'title': 'Deaths_in_2020', 'edits': 8538}
+
+  top comment terms (SQL): robot=1,616,456, adding=1,428,635, talk=1,142,904, category=1,073,908, page=876,507
+
+    registered human    6,357,719  revert  9.45%
+    bot                 2,598,870  revert  7.70%
+    anonymous           2,030,488  revert 36.92%
+  -> wrote reports/metrics/pc_sql.json

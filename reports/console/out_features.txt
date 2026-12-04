@@ -1,0 +1,17 @@
+========================================================================
+PHASE 4: Feature Engineering
+========================================================================
+  rows in: 10,987,077
+[edit-level features] start
+[edit-level features] done in 1.2s
+[comment TF-IDF + SVD] start
+  SVD fit on 439,818 sampled rows
+
+  top singular values: [1745.923, 1372.834, 1176.218, 1066.769, 979.769, 920.657, 890.743, 858.192]
+[comment TF-IDF + SVD] done in 319.2s
+[write edit-level features] start
+[write edit-level features] done in 185.2s
+[editor-level aggregation] start
+[editor-level aggregation] done in 77.4s
+  editors: 780,867
+  -> wrote reports/metrics/p04_features.json

@@ -1,0 +1,24 @@
+========================================================================
+PHASE 5c: HYPERPARAMETER TUNING (CrossValidator)
+========================================================================
+
+  grid search on 862,366 rows (10% of train)
+  final evaluation on 2,367,605 untouched test rows
+  grid: 4 configurations x 3 folds = 12 fits
+[cross-validated grid search] start
+[cross-validated grid search] done in 273.8s
+
+  grid results (mean ROC-AUC across folds):
+    numTrees= 40 maxDepth= 10  ->  0.9957
+    numTrees= 20 maxDepth= 10  ->  0.9954
+    numTrees= 40 maxDepth=  5  ->  0.9768
+    numTrees= 20 maxDepth=  5  ->  0.9750
+
+  best configuration: {'numTrees': 40, 'maxDepth': 10}
+[refit best config on full train] start
+[refit best config on full train] done in 401.1s
+
+  tuned  ROC-AUC 0.9759 | PR-AUC 0.9326 | bot-F1 0.8914
+  baseline (numTrees=40, maxDepth=10, untuned) ROC-AUC 0.9759
+  delta from tuning: +0.0000
+  -> wrote reports/metrics/p05_tuning.json

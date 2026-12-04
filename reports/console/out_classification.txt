@@ -1,0 +1,29 @@
+========================================================================
+PHASE 5a + 6: Classification (label_bot)
+========================================================================
+
+  train 8,619,472 rows (25.56% bot)
+  test  2,367,605 rows (16.71% bot)
+
+  actor-disjoint split verified: 0 shared actors
+[logistic_regression__structural] start
+[logistic_regression__structural] done in 123.0s
+    ROC-AUC 0.9114 | PR-AUC 0.6792 | acc 0.8489 | bot-F1 0.6020
+[random_forest__structural] start
+[random_forest__structural] done in 404.4s
+    ROC-AUC 0.9713 | PR-AUC 0.8948 | acc 0.9219 | bot-F1 0.7057
+[gbt__structural] start
+[gbt__structural] done in 446.2s
+    ROC-AUC 0.9756 | PR-AUC 0.9098 | acc 0.9564 | bot-F1 0.8703
+[logistic_regression__full] start
+[logistic_regression__full] done in 146.0s
+    ROC-AUC 0.9512 | PR-AUC 0.9122 | acc 0.9605 | bot-F1 0.8741
+[random_forest__full] start
+[random_forest__full] done in 476.6s
+    ROC-AUC 0.9759 | PR-AUC 0.9326 | acc 0.9667 | bot-F1 0.8914
+[gbt__full] start
+[gbt__full] done in 806.5s
+    ROC-AUC 0.9655 | PR-AUC 0.9144 | acc 0.9609 | bot-F1 0.8756
+
+  BEST: random_forest__full  ROC-AUC=0.9759
+  -> wrote reports/metrics/p05_classification.json

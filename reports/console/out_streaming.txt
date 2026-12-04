@@ -1,0 +1,33 @@
+========================================================================
+STRUCTURED STREAMING
+  replaying 20 bursts x 10,000 edits every 2.0s into data/stream_in
+========================================================================
+  BATCH 0: rows=10,000 bot=1,945 (19.4%) | running bot rate 19.45%
+  BATCH 1: rows=10,000 bot=3,891 (38.9%) | running bot rate 29.18%
+  BATCH 2: rows=10,000 bot=3,267 (32.7%) | running bot rate 30.34%
+  BATCH 3: rows=10,000 bot=2,795 (28.0%) | running bot rate 29.74%
+  BATCH 4: rows=10,000 bot=3,519 (35.2%) | running bot rate 30.83%
+  BATCH 5: rows=10,000 bot=4,014 (40.1%) | running bot rate 32.39%
+  BATCH 6: rows=10,000 bot=4,242 (42.4%) | running bot rate 33.82%
+  BATCH 7: rows=10,000 bot=4,414 (44.1%) | running bot rate 35.11%
+  BATCH 8: rows=10,000 bot=4,598 (46.0%) | running bot rate 36.32%
+  BATCH 9: rows=10,000 bot=4,662 (46.6%) | running bot rate 37.35%
+  BATCH 10: rows=10,000 bot=5,083 (50.8%) | running bot rate 38.57%
+  BATCH 11: rows=10,000 bot=5,060 (50.6%) | running bot rate 39.57%
+  BATCH 12: rows=10,000 bot=5,150 (51.5%) | running bot rate 40.49%
+  BATCH 13: rows=10,000 bot=5,489 (54.9%) | running bot rate 41.52%
+  BATCH 14: rows=10,000 bot=4,966 (49.7%) | running bot rate 42.06%
+  BATCH 15: rows=10,000 bot=3,835 (38.4%) | running bot rate 41.83%
+  BATCH 16: rows=10,000 bot=4,426 (44.3%) | running bot rate 41.97%
+  BATCH 17: rows=10,000 bot=5,330 (53.3%) | running bot rate 42.60%
+  BATCH 18: rows=10,000 bot=5,124 (51.2%) | running bot rate 43.06%
+  BATCH 19: rows=10,000 bot=6,404 (64.0%) | running bot rate 44.11%
+
+  event-time windows produced: 13
+    2000: 1 edits, bot share 0.0%
+    2001: 5 edits, bot share 0.0%
+    2002: 172 edits, bot share 1.7%
+    2003: 906 edits, bot share 10.7%
+    2004: 2,647 edits, bot share 14.1%
+    2005: 9,363 edits, bot share 26.1%
+  -> wrote reports/metrics/pe_streaming.json

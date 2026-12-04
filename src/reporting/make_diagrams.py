@@ -182,6 +182,99 @@ def progression(prep, rdd, stm, clf_best, tun, live):
     return out
 
 
+def cbox(ax, x, y, w, h, title, lines, fill=FILL, edge=BLUE, fs=9, step=0.034):
+    """Like box(), but the text block is centred vertically, for short boxes."""
+    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.008",
+                                linewidth=1.3, edgecolor=edge, facecolor=fill))
+    top = y + h / 2 + (len(lines) * step) / 2 + step / 3
+    ax.text(x + w / 2, top, title, ha="center", va="center",
+            fontsize=fs + 1.2, fontweight="bold", color=DARK)
+    for i, ln in enumerate(lines):
+        ax.text(x + w / 2, top - (i + 1) * step - 0.004, ln, ha="center", va="center",
+                fontsize=fs, color="#333333")
+
+
+def ml_design(prep, feat):
+    """Stage 2 as a flowchart: features -> classification and clustering branches."""
+    fig, ax = plt.subplots(figsize=(11, 7.4))
+    ax.set_xlim(0, 1); ax.set_ylim(0, 1); ax.axis("off")
+    G, FG = "#1F8A4C", "#E9F5EC"
+
+    cbox(ax, 0.30, 0.89, 0.40, 0.09, "PREPARED TABLE (Parquet)",
+        [f"{prep['rows_final']:,} labelled edits"], fill=FILL2, edge=ORANGE)
+    feats = [(0.02, "EDIT FEATURES", [f"{feat['n_numeric_edit_features']} numbers per edit",
+                                      "narrow transformations"]),
+             (0.35, "COMMENT TEXT", [f"TF-IDF, {feat['tfidf_buckets']:,} buckets",
+                                     f"SVD down to {feat['svd_k']}"]),
+             (0.68, "EDITOR FEATURES", [f"{feat['n_editor_features']} per account",
+                                        "groupBy + window"])]
+    for x, t, l in feats:
+        cbox(ax, x, 0.71, 0.30, 0.12, t, l)
+    for x in (0.17, 0.50, 0.83):
+        arrow(ax, (0.50, 0.89), (x, 0.83))
+
+    # classification branch (left)
+    cbox(ax, 0.02, 0.53, 0.63, 0.11, "ACTOR-DISJOINT SPLIT",
+        ["hash(account) mod 100: 80% train, 20% test, 0 shared accounts"])
+    arrow(ax, (0.17, 0.71), (0.17, 0.64)); arrow(ax, (0.50, 0.71), (0.50, 0.64))
+    cbox(ax, 0.02, 0.36, 0.63, 0.11, "ML PIPELINE",
+        ["StringIndexer, OneHotEncoder, VectorAssembler, StandardScaler"])
+    arrow(ax, (0.335, 0.53), (0.335, 0.47))
+    for i, (name, sub) in enumerate([("Logistic Regr.", "L2, 50 iter"),
+                                     ("Random Forest", "40 trees, depth 10"),
+                                     ("GBT", "30 trees, depth 5")]):
+        x = 0.02 + i * 0.215
+        cbox(ax, x, 0.19, 0.20, 0.11, name, [sub], fill=FG, edge=G)
+        arrow(ax, (0.335, 0.36), (x + 0.10, 0.30))
+    cbox(ax, 0.02, 0.02, 0.63, 0.11, "EVALUATION",
+        ["accuracy, precision, recall, F1, ROC-AUC, PR-AUC; CrossValidator"],
+        fill=FILL2, edge=ORANGE)
+    for i in range(3):
+        arrow(ax, (0.12 + i * 0.215, 0.19), (0.335, 0.13))
+
+    # clustering branch (right)
+    cbox(ax, 0.70, 0.53, 0.28, 0.11, "SCALE + FILTER", [">= 5 edits, z-score"])
+    arrow(ax, (0.83, 0.71), (0.84, 0.64))
+    cbox(ax, 0.70, 0.27, 0.28, 0.20, "CLUSTERING, k = 2..8",
+        ["K-Means", "Bisecting K-Means", "Gaussian Mixture"], fill=FG, edge=G)
+    arrow(ax, (0.84, 0.53), (0.84, 0.47))
+    cbox(ax, 0.70, 0.02, 0.28, 0.17, "CLUSTER QUALITY",
+        ["silhouette", "purity vs. baseline", "bot lift per cluster"], fill=FILL2, edge=ORANGE)
+    arrow(ax, (0.84, 0.27), (0.84, 0.19))
+
+    out = config.FIGURES / "ml_design.png"
+    fig.savefig(out, dpi=150, bbox_inches="tight"); plt.close(fig)
+    return out
+
+
+def live_design(live):
+    """Stage 3: live feed -> Structured Streaming -> model -> dashboard."""
+    fig, ax = plt.subplots(figsize=(11, 4.6))
+    ax.set_xlim(0, 1); ax.set_ylim(0, 1); ax.axis("off")
+    top = [("WIKIMEDIA FEED", ["EventStreams (SSE)", "every edit, every wiki"]),
+           ("COLLECTOR", ["writes small", "JSON files"]),
+           ("STRUCTURED STREAMING", ["file source,", "one file per trigger"]),
+           ("LIVE FEATURES", ["25 numbers per edit", "+ namespace"])]
+    bottom = [("RANDOM FOREST", ["40 trees, depth 10", "trained on the dump"]),
+              ("THRESHOLD", [f"bot if p >= {live['threshold']:.2f}", "(calibrated live)"]),
+              ("CHECK vs. TRUTH", ["every event carries", "its own bot flag"]),
+              ("DASHBOARD", ["browser + console", f"{100*live['accuracy']:.1f}% accuracy"])]
+    W, H = 0.22, 0.30
+    xs = [0.01 + i * 0.25 for i in range(4)]
+    for x, (t, l) in zip(xs, top):
+        cbox(ax, x, 0.62, W, H, t, l, fs=8.5, step=0.075)
+    for x, (t, l) in zip(reversed(xs), bottom):
+        cbox(ax, x, 0.08, W, H, t, l, fill=FILL2 if t == "DASHBOARD" else FILL,
+            edge=ORANGE if t == "DASHBOARD" else BLUE, fs=8.5, step=0.075)
+    for x in xs[:-1]:
+        arrow(ax, (x + W, 0.77), (x + 0.25, 0.77))
+        arrow(ax, (x + 0.25, 0.23), (x + W, 0.23))
+    arrow(ax, (xs[-1] + W / 2, 0.62), (xs[-1] + W / 2, 0.38))
+    out = config.FIGURES / "live_design.png"
+    fig.savefig(out, dpi=150, bbox_inches="tight"); plt.close(fig)
+    return out
+
+
 def main():
     j = lambda n: json.loads((config.METRICS / f"{n}.json").read_text())
     ing, rdd, prep, sql = j("p00_ingest"), j("pb_rdd"), j("p03_prepare"), j("pc_sql")
@@ -192,6 +285,9 @@ def main():
     opt = lambda n: j(n) if (config.METRICS / f"{n}.json").exists() else None
     print(" ", progression(prep, rdd, j("pe_streaming"), best,
                            opt("p05_tuning"), opt("pf_live_demo")))
+    print(" ", ml_design(prep, j("p04_features")))
+    if opt("pf_live_demo"):
+        print(" ", live_design(j("pf_live_demo")))
 
 
 if __name__ == "__main__":

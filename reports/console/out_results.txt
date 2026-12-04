@@ -1,0 +1,21 @@
+========================================================================
+PHASE 6: consolidated results
+========================================================================
+  dataset: 10,987,077 edits | bot rate 23.65% | revert rate 14.12%
+  features: 35 numeric + 24 SVD dims | 780,867 editors
+
+  classification results:
+              model   features  roc_auc   pr_auc  accuracy       f1  bot_precision  bot_recall
+      random_forest       full 0.975884 0.932555  0.966742 0.965503       0.980607    0.817119
+                gbt structural 0.975630 0.909829  0.956393 0.956504       0.864793    0.875978
+      random_forest structural 0.971343 0.894822  0.921870 0.913304       0.952205    0.560550
+                gbt       full 0.965496 0.914396  0.960943 0.959924       0.935600    0.822895
+logistic_regression       full 0.951191 0.912185  0.960481 0.959436       0.934796    0.820737
+logistic_regression structural 0.911437 0.679194  0.848854 0.855795       0.537493    0.684028
+
+  clustering best: bisecting_kmeans_k3 silhouette=0.3406 purity=0.9963
+
+  figures -> reports/figures
+  tables  -> reports/metrics
+
+All phases complete.
