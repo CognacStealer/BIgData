@@ -27,7 +27,7 @@ endef
 .PHONY: help all smoke ingest prepare rdd sql streaming stream \
         features classify cluster tune figures timings \
         live-train live-calibrate live-demo live-demo-offline \
-        diagrams report ppt report-a2 ppt-a2 ppt-project docs clean-derived
+        diagrams report ppt report-a2 ppt-a2 ppt-project ppt-rubric docs clean-derived
 
 help:
 	@awk 'BEGIN{FS=":.*## "} \
@@ -103,7 +103,10 @@ ppt-a2: ## Assignment 2 deck (.pptx + .pdf)
 ppt-project: ## whole-project story deck, all three stages (.pptx + .pdf)
 	$(RUN) src/reporting/make_ppt_project.py
 	$(call to_pdf,reports/Wikimedia_Bot_Detection_Full_Project.pptx)
-docs: diagrams report ppt report-a2 ppt-a2 ppt-project ## rebuild every figure, report and deck
+ppt-rubric: ## plain rubric-ordered end-sem deck, Phases 1-7 (.pptx + .pdf)
+	$(RUN) src/reporting/make_ppt_rubric.py
+	$(call to_pdf,reports/EndSem_Rubric_Deck.pptx)
+docs: diagrams report ppt report-a2 ppt-a2 ppt-project ppt-rubric ## rebuild every figure, report and deck
 
 ##@ Housekeeping
 clean-derived: ## DELETE processed data AND committed metrics/figures (needs `make all` after)
