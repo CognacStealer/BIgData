@@ -1,0 +1,573 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{url}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+% figures live in ./figures when uploaded to Overleaf, ../figures in the repo
+\graphicspath{{figures/}{../figures/}}
+
+\begin{document}
+
+\title{Telling Bots from People by How They Edit:\\
+Scalable Bot Detection on 11 Million Wikipedia Revisions with Apache Spark}
+
+\author{
+\IEEEauthorblockN{Aman Agarwal}
+\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
+\textit{Amrita School of Computing, Bengaluru}\\
+Amrita Vishwa Vidyapeetham, India \\
+BL.EN.U4CSE23206}
+\and
+\IEEEauthorblockN{Atharva Wasnik}
+\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
+\textit{Amrita School of Computing, Bengaluru}\\
+Amrita Vishwa Vidyapeetham, India \\
+BL.EN.U4CSE23209}
+\and
+\IEEEauthorblockN{Pulapa Yaswanth Kumar}
+\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
+\textit{Amrita School of Computing, Bengaluru}\\
+Amrita Vishwa Vidyapeetham, India \\
+BL.EN.U4CSE23245}
+\and
+\IEEEauthorblockN{Dr. Niharika Panda}
+\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
+\textit{Amrita School of Computing, Bengaluru}\\
+Amrita Vishwa Vidyapeetham, India \\
+Project Advisor}
+}
+
+\maketitle
+
+\begin{abstract}
+Wikipedia publishes every edit the moment it is saved, and nobody reviews it
+first. A large share of those edits are made by bots. We asked whether an
+account can be identified as a bot purely from the shape of its activity:
+when it edits, how much it changes, and where on the site it works. Using
+Apache Spark, we processed the full history of Simple English Wikipedia
+(15.2 million dump rows, 10,987,077 clean edits from 2001 to 2026) and trained
+three MLlib classifiers under a split that keeps every test account unseen
+during training. A Random Forest reached a ROC-AUC of 0.976. A gradient-boosted
+model that never reads the edit comment reached the same 0.976, so the signal
+is in behaviour, not wording. Unsupervised clustering of 108,954 editors did
+not recover the bots; the groups separated by activity level, and their bot
+purity matched the majority-class baseline exactly. We report that as a
+negative result. Finally, we connected a reduced 25-feature model to
+Wikimedia's live event stream. At Spark's default threshold it labelled almost
+every edit human. Recalibrating the threshold to 0.12 on a live sample fixed
+this, and on a replay of 1,080 real edits the system was 88.1\% accurate and
+caught 93.4\% of bots.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Apache Spark, MLlib, bot detection, Wikipedia, structured streaming,
+classification, clustering, data leakage
+\end{IEEEkeywords}
+
+%======================================================================
+\section{Introduction}
+
+Anyone can edit Wikipedia, and the change is public instantly. Across all
+Wikimedia projects that comes to roughly 30 to 50 edits a second, which we
+measured directly from the public event stream. Volunteers patrol recent
+changes by hand, but they cannot read at that rate, and they get more out of
+their time if routine machine edits are already set aside.
+
+On Simple English Wikipedia, 23.7\% of all edits come from registered bots.
+Most of these are approved maintenance programs that fix links, add
+categories, or tidy formatting. They behave differently from people. A bot
+tends to edit on a schedule, in small and uniform amounts, in a narrow set of
+namespaces. People are bursty and sleep at night.
+
+That observation turns into a concrete question: given only what is
+observable about an edit at the moment it is saved, can we predict whether its
+author is a bot? We treat this as supervised classification. We also ask the
+unsupervised version of the question: if we group editors by behaviour without
+showing the algorithm any labels, do the bots end up in a group of their own?
+
+The data does not fit comfortably in memory on one machine, so every stage
+runs on Apache Spark. The work was built in three stages (Fig.~\ref{fig:stages}).
+Stage~1 ingests, cleans and explores the dump with RDDs, DataFrames, Spark SQL
+and Structured Streaming. Stage~2 trains and evaluates MLlib models on the
+table Stage~1 produces. Stage~3 joins the two: Stage~1's streaming path
+carries live edits into Stage~2's trained model.
+
+Our contributions are:
+\begin{itemize}
+\item A reproducible Spark pipeline over the complete edit history of one
+Wikipedia, including recovery of deleted-page metadata that a naive cleaning
+step would discard.
+\item An actor-disjoint evaluation that removes the memorisation leak common
+in edit-level bot detection, and an ablation showing comment text adds almost
+nothing to behavioural features.
+\item A clustering study whose apparent success turns out to equal the
+baseline, reported as such.
+\item A working live classifier, and evidence that its decision threshold had
+to be recalibrated before it was usable on streamed data.
+\end{itemize}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{project_progression.png}
+\caption{The project in three stages. Stage~1 hands a cleaned table to
+Stage~2; Stage~2 hands a trained model to Stage~3, which also reuses Stage~1's
+streaming path.}
+\label{fig:stages}
+\end{figure*}
+
+%======================================================================
+\section{Related Work}
+
+Machine-learned quality control on Wikipedia is well established. ORES, the
+Wikimedia scoring service, uses gradient boosting and random forests on
+revision metadata to route edits to reviewers, and it frames the problem in
+terms of precision at a chosen threshold rather than raw accuracy
+\cite{ores}. Earlier vandalism detectors combined diff-level text features
+with comment features \cite{potthast}, and Adler et~al.\ showed that metadata
+and author reputation carry much of the signal when compared through a
+feature-set ablation \cite{adler}. We borrow that ablation design directly.
+
+Automation detection on social platforms points to timing as the key cue.
+Chu et~al.\ separated humans, bots and ``cyborgs'' on Twitter mainly through
+the regularity of inter-event gaps \cite{chu}, and Botometer uses temporal
+cadence alongside content \cite{botometer}. On Wikipedia, VEWS models
+per-editor behavioural sequences to give early warning of vandals
+\cite{vews}.
+
+Editor clustering has a separate history. Welser et~al.\ identified social
+roles from namespace distribution \cite{welser}, and Yang et~al.\ found editor
+roles with k-means and mixture models, choosing $k$ by silhouette
+\cite{yang}. Our clustering follows the same recipe.
+
+On the systems side, we rely on Spark's RDD abstraction \cite{rdd}, its SQL
+engine \cite{sparksql} and the MLlib pipeline API \cite{mllib}, all of which
+descend from the MapReduce model \cite{mapreduce}.
+
+%======================================================================
+\section{Dataset}
+
+\subsection{Choice of data}
+We used the Wikimedia \texttt{mediawiki\_history} dump for Simple English
+Wikipedia, snapshot 2026-10 \cite{dump}. It is a single 951\,MB bzip2 TSV
+holding page, user and revision events. Our target is
+\texttt{event\_user\_is\_bot\_by}, which records whether the editing account
+belongs to the bot user group or is listed in the bot registry.
+
+Before settling on this dataset we considered GDELT~2.0 and rejected it. Its
+natural targets, \texttt{QuadClass} and \texttt{GoldsteinScale}, are fixed
+lookups on a single \texttt{EventCode} column. With that column present a
+classifier just rebuilds the lookup table; without it there is little left to
+learn. Wikipedia's bot flag has neither problem. It comes from account
+membership, and none of the features we build determines it.
+
+\subsection{From raw dump to clean table}
+Table~\ref{tab:funnel} traces the row counts. The dump has 78 columns,
+although the published schema lists 76, so we verified the column order by
+hand before parsing. Fields are tab-separated with no quote character, which
+Spark's CSV reader only respects when \texttt{quote} is set to the empty
+string.
+
+\begin{table}[t]
+\caption{From Dump to Labelled Edits}
+\label{tab:funnel}
+\centering
+\begin{tabular}{@{}lr@{}}
+\toprule
+Stage & Rows \\
+\midrule
+Raw dump rows (all entity types) & 15,201,370 \\
+Revision events only & 11,023,987 \\
+Duplicates on \texttt{revision\_id} & 0 \\
+Rows with a null key, removed & 36,910 \\
+\textbf{Clean, labelled edits} & \textbf{10,987,077} \\
+\midrule
+Bot edits & 2,598,870 (23.7\%) \\
+Reverted edits & 1,550,915 (14.1\%) \\
+Distinct editors & 780,867 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+One cleaning decision mattered more than the rest. When a page is deleted,
+MediaWiki blanks its current-state \texttt{page\_*} columns but keeps
+\texttt{*\_historical} copies. In our data 14.8\% of revisions had a null
+namespace for this reason. Dropping them would have removed about one edit in
+seven, and not at random, because deleted pages are where vandalism
+concentrates. We coalesced each field from its historical copy, which cut the
+loss to 0.33\%. Boolean fields with nulls were coalesced to false, and a
+final guard drops any row whose feature vector would still contain a null.
+
+%======================================================================
+\section{Stage 1: Spark Processing and Exploration}
+
+\subsection{Execution setup}
+All jobs ran on PySpark 3.5.3 with Java~17 in \texttt{local[*]} mode on a
+12-core laptop, so the driver and executors are threads in one JVM. We set 48
+shuffle partitions and enabled adaptive query execution with skew-join
+handling, since edits per account follow a heavy power law: a few bots own
+millions of revisions while the median account has one. Every stage writes
+Parquet, so any stage can be rerun alone.
+
+\subsection{RDD processing and cross-API validation}
+The RDD path reads the compressed file directly into 30 partitions and parses
+it with \texttt{map} and \texttt{filter}. The parsed RDD is persisted, so the
+first action pays for decompression (68.9\,s) and later actions reuse it
+(3.0\,s, a 23$\times$ speed-up). A \texttt{flatMap} word count over
+51,663,267 comment tokens puts \emph{robot}, \emph{adding}, \emph{talk} and
+\emph{category} at the top, which is the vocabulary of maintenance work.
+
+We wrote the RDD and DataFrame paths independently and compared them
+(Table~\ref{tab:validate}). They should not agree exactly. The DataFrame path
+runs after cleaning, so it must be lower by exactly the 36,910 null-key rows.
+It is. The bot-edit gap of 5,155 falls inside that bound.
+
+\begin{table}[t]
+\caption{RDD and DataFrame Paths Compared}
+\label{tab:validate}
+\centering
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Metric & RDD & DataFrame & Diff. \\
+\midrule
+Revision rows & 11,023,987 & 10,987,077 & 36,910 \\
+Bot edits & 2,604,025 & 2,598,870 & 5,155 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{DataFrame and Spark SQL analytics}
+We ran the same group-by over namespaces through the DataFrame API (1.02\,s)
+and as a Spark SQL query (0.66\,s). Both compile to the same physical plan;
+the small difference is warm-up. Table~\ref{tab:ns} shows the largest
+namespaces. Category pages are majority-bot and almost never reverted. The
+Project namespace, where policy is argued, has the highest revert rate.
+
+\begin{table}[t]
+\caption{Edits by Namespace (Spark SQL)}
+\label{tab:ns}
+\centering
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Namespace & Edits & Bot share & Revert rate \\
+\midrule
+Article & 7,799,888 & 23.2\% & 12.9\% \\
+User talk & 893,306 & 18.5\% & 11.2\% \\
+Category & 659,831 & 53.5\% & 3.7\% \\
+User & 550,127 & 27.2\% & 30.0\% \\
+Template & 401,997 & 20.1\% & 10.2\% \\
+Project & 401,011 & 7.3\% & 45.7\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Revert rates by editor type gave the clearest single finding of the
+exploration. Human edits are reverted 16.1\% of the time and bot edits 7.7\%.
+Anonymous edits, of which there are about two million, are reverted 36.7\% of
+the time, 4.8 times the bot rate. Activity peaked in 2012 at 771,344 edits,
+45.3\% of them by bots.
+
+\subsection{Structured Streaming}
+To exercise Spark Structured Streaming we sampled 200,000 edits, wrote them
+out in time order as 20 files of 10,000, and read them back with a file source
+set to one file per trigger and a 2\,s processing-time trigger. Each
+micro-batch updates a running bot rate through \texttt{foreachBatch}, and an
+event-time window with a watermark aggregates edits by year. All 20 batches
+were processed with no rows lost. Because the replay runs oldest first, the
+per-batch bot share climbs from 19.4\% to 64.0\%, retracing Wikipedia's own
+history. The running rate finishes at 44.11\%, equal to the batch figure for
+the same sample. This is the path Stage~3 later uses for live edits.
+
+%======================================================================
+\section{Stage 2: Machine Learning}
+
+\subsection{Features}
+Each edit is described by 35 numeric features in six groups: timing (hour,
+day of week, night, weekend, and a sine/cosine encoding of the hour), size
+(bytes, byte change, its sign and log magnitude), rhythm (log seconds since
+the account's previous edit), place (content namespace, redirect, page
+creation), comment shape (length, word count, links, URLs, digits, upper-case
+and punctuation counts, section marker), and tags (mobile, visual editor,
+undo). All of these are narrow transformations, and computing them over 11
+million rows took 1.2\,s.
+
+Comment words are handled separately. We hash comments into 2,048 TF-IDF
+buckets and reduce them to 24 dimensions with a truncated SVD computed through
+MLlib's \texttt{RowMatrix}. Usernames are never given to the model, because
+bot account names usually contain the word ``Bot''.
+
+For clustering we aggregate to the editor level, producing 19 features per
+account such as the share of minor edits, the coefficient of variation of the
+gap between edits, and edits per active day. This needs a full shuffle by
+account and took 77.4\,s, which is 64 times the cost of the edit-level
+features on the same rows.
+
+\subsection{Evaluation design}
+The usual random split over edits leaks badly here. A prolific bot lands on
+both sides of the split, and the model learns to recognise that account
+rather than bots in general. We instead hash each account into a bucket and
+assign whole accounts to train or test. The training set has 8,619,472 edits
+and the test set 2,367,605, with zero accounts in common. The split
+also shifts the class balance (25.6\% bots in training, 16.7\% in test), which
+makes the test harder rather than easier.
+
+The scaler and the classifiers are fitted on the training fold only,
+inside an MLlib \texttt{Pipeline}. The one exception is the SVD projection,
+which is fitted once on a 4\% sample of all edits before the split. It never
+sees a label, so the risk is small, but it is not strictly train-only. We report ROC-AUC,
+PR-AUC, and precision, recall and F1 for the bot class.
+
+\subsection{Classification}
+We trained Logistic Regression, Random Forest and Gradient-Boosted Trees on
+two feature sets: behaviour only, and behaviour plus the 24 comment-text
+dimensions. Table~\ref{tab:clf} gives the results and Fig.~\ref{fig:roc} the
+curves.
+
+\begin{table}[t]
+\caption{Classification on Unseen Accounts}
+\label{tab:clf}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Model & Features & ROC & PR & P & R & F1 \\
+\midrule
+LR  & behaviour & 0.911 & 0.679 & 0.538 & 0.684 & 0.602 \\
+RF  & behaviour & 0.971 & 0.895 & 0.952 & 0.561 & 0.706 \\
+GBT & behaviour & 0.976 & 0.910 & 0.865 & 0.876 & 0.870 \\
+\midrule
+LR  & + text & 0.951 & 0.912 & 0.935 & 0.821 & 0.874 \\
+RF  & + text & \textbf{0.976} & \textbf{0.933} & 0.981 & 0.817 & \textbf{0.891} \\
+GBT & + text & 0.966 & 0.914 & 0.936 & 0.823 & 0.876 \\
+\bottomrule
+\multicolumn{7}{@{}l}{\footnotesize P, R, F1 are for the bot class.}
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{roc_pr_curves.png}
+\caption{ROC and precision--recall curves on the held-out accounts.}
+\label{fig:roc}
+\end{figure}
+
+The best model overall is the Random Forest with text, at ROC-AUC 0.9759.
+The more interesting row is GBT on behaviour alone, which scores 0.9756
+without reading a single comment. Adding text helps the linear model a lot
+(0.911 to 0.951) because it cannot build feature interactions on its own. For
+the tree models it is close to irrelevant. Bots give themselves away by how
+they edit.
+
+The Random Forest trades recall for precision: when it says ``bot'' it is
+right 98\% of the time, but it misses 18\% of bot edits. For a patrol tool
+that sets edits aside, that is the safer direction to err in.
+
+\subsection{Hyperparameter tuning}
+We ran a 3-fold \texttt{CrossValidator} over a 2$\times$2 grid of tree count
+and depth for the Random Forest, on a 10\% sample of the training fold
+(862,366 rows), and scored the winner on the untouched test fold. The twelve
+fits took 274\,s. Table~\ref{tab:tune} shows the cross-validated scores. Depth
+matters (+0.019 going from 5 to 10); tree count barely does (+0.0003 going
+from 20 to 40). The grid picked the configuration already in use, so the test
+score is unchanged at 0.9759.
+
+The cross-validated scores sit about 0.02 above the test score. That gap is
+expected: Spark's \texttt{CrossValidator} assigns folds by row, not by account,
+so the same bot appears in several folds. We use the grid to rank settings and
+report only the actor-disjoint test score.
+
+\begin{table}[t]
+\caption{Random Forest Tuning (3-Fold CV ROC-AUC)}
+\label{tab:tune}
+\centering
+\begin{tabular}{@{}rrr@{}}
+\toprule
+Trees & Max depth & CV ROC-AUC \\
+\midrule
+40 & 10 & 0.9957 \\
+20 & 10 & 0.9954 \\
+40 & 5 & 0.9768 \\
+20 & 5 & 0.9750 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Clustering}
+We clustered the 108,954 editors with at least five edits, using k-means,
+bisecting k-means and a Gaussian mixture for $k=2$ to $8$, and picked the
+model with the highest silhouette. Bisecting k-means asked for $k=3$ produced
+two non-empty clusters with a silhouette of 0.341; the best plain k-means
+reached 0.179. Table~\ref{tab:clu} profiles the two clusters.
+
+\begin{table}[t]
+\caption{Editor Clusters (Bisecting k-means)}
+\label{tab:clu}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Cluster & Editors & Mean edits & Reverted & Bot lift \\
+\midrule
+Light & 82,951 & 12 & 39.6\% & 0.19$\times$ \\
+Heavy & 26,003 & 344 & 16.6\% & 3.58$\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+At first glance the clustering looks like it worked. Bot purity was 0.9963.
+But only 0.37\% of these accounts are bots, so a rule that calls every
+account human scores 0.9963 as well. The clusters add nothing over that
+baseline. Bots are 3.6 times more common in the heavy cluster, but that is
+because bots edit a lot, not because the algorithm found them. What the
+clustering does recover is a real split in the community: a large group of
+light, short-lived editors whose edits are reverted 40\% of the time, and a
+smaller group of established editors working across three namespaces on
+average. Without labels, behaviour separates by volume first, and automation
+is not the dominant axis.
+
+%======================================================================
+\section{Stage 3: Live Classification}
+
+The live stream carries less information than the dump. It has no account
+revision count, no registration date and no revert outcome. We therefore
+retrained a Random Forest on the 25 features we can compute from a single
+stream event. On the dump's held-out accounts it still scores ROC-AUC 0.980.
+
+A Spark job reads Wikimedia's EventStreams feed \cite{eventstreams},
+writes small JSON files, and a Structured Streaming query scores each
+micro-batch and publishes the results to a browser dashboard. Each stream
+event carries its own bot flag, so every prediction can be checked as it
+arrives.
+
+The first live run failed in a quiet way. The model labelled nearly every
+edit human. Live edits come from every Wikimedia wiki, not just the one we
+trained on, and the model's bot probabilities shifted downward; it still
+ranked bots above humans, but it almost never reached Spark's default cut-off
+of 0.5. We recalibrated the threshold on a separate labelled live sample of
+1,833 edits (Table~\ref{tab:cal}). At 0.5 the model caught 3.4\% of bots. At
+0.12 it caught 99.4\% with precision 0.910.
+
+\begin{table}[t]
+\caption{Threshold Calibration on Live Edits}
+\label{tab:cal}
+\centering
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Threshold & Precision & Recall & F1 \\
+\midrule
+0.50 (default) & 0.755 & 0.034 & 0.065 \\
+0.12 (chosen) & 0.910 & 0.994 & 0.950 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+With the calibrated threshold, a replay of 1,080 captured live edits in 72
+micro-batches gave 88.1\% accuracy, 82.4\% precision and 93.4\% recall (455
+true positives, 97 false positives, 32 false negatives). The lesson is
+general. A threshold is part of the model, and it does not travel between
+populations unchanged.
+
+%======================================================================
+\section{Execution Time}
+
+Table~\ref{tab:time} lists the measured costs that shaped the design. The
+pattern is consistent: what costs time on Spark is moving data between
+partitions, not the volume of arithmetic. Adding 35 columns to 11 million
+rows took about a second, while regrouping the same rows by editor took over
+a minute. The first SVD fit, on a 15\% sample, took 21.5 minutes; fitting the
+same projection on a 4\% sample took 5.3 minutes. Training all six classifiers took 40 minutes in total,
+with GBT on the full feature set the slowest at 806\,s.
+
+\begin{table}[t]
+\caption{Measured Execution Times}
+\label{tab:time}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Comparison & Slow & Fast & Ratio \\
+\midrule
+Editor regroup vs.\ edit columns & 77.4\,s & 1.2\,s & 65$\times$ \\
+SVD fit: 15\% vs.\ 4\% sample & 1292\,s & 319\,s & 4.0$\times$ \\
+RDD first read vs.\ cached & 68.9\,s & 3.0\,s & 23$\times$ \\
+\midrule
+Ingest: bz2 TSV to Parquet & \multicolumn{3}{r}{102.1\,s} \\
+All six classifier fits & \multicolumn{3}{r}{2403\,s} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%======================================================================
+\section{Limitations}
+
+Only registered bots carry the label. Unregistered bots are counted as
+human, so true bot recall is unknown and almost certainly lower than what we
+report. Semi-automated tools such as AutoWikiBrowser let a person edit at
+machine speed; those accounts sit between the classes and no boundary is
+right for them. The model is trained on one small wiki, and the live results
+already show it needs recalibrating elsewhere. It also averages 25 years of
+editing in which norms changed considerably. Finally, all runs were on one
+machine, so claims about scaling rest on measured stage costs rather than on
+a real cluster.
+
+%======================================================================
+\section{Conclusion}
+
+Bots on Wikipedia are recognisable from their behaviour. With nothing but
+timing, size and location, a gradient-boosted model scores ROC-AUC 0.976 on
+accounts it has never seen, and comment text adds almost nothing on top.
+Two of our results only hold up because we checked them against the right
+reference: the clustering looked strong until compared with the
+majority-class baseline, and the live classifier looked broken until its
+threshold was recalibrated for the new population. The same pipeline, built
+once in Spark, carries a dump of 11 million edits through cleaning, modelling
+and live scoring. The code and all reported metrics are available at
+\url{https://github.com/CognacStealer/BIgData}.
+
+%======================================================================
+\begin{thebibliography}{00}
+\bibitem{dump} Wikimedia Foundation, ``MediaWiki history dumps, snapshot
+2026-10,'' \url{https://dumps.wikimedia.org/other/mediawiki_history/}, CC0.
+\bibitem{eventstreams} Wikimedia Foundation, ``EventStreams: recentchange,''
+\url{https://stream.wikimedia.org/v2/stream/recentchange}.
+\bibitem{ores} A. Halfaker and D. Taraborelli, ``ORES: Scaling up machine
+learning-driven quality control in Wikipedia,'' Wikimedia Research, 2015.
+\bibitem{potthast} M. Potthast, B. Stein, and R. Gerling, ``Automatic
+vandalism detection in Wikipedia,'' in \textit{Proc. ECIR}, 2008,
+pp.~663--668.
+\bibitem{adler} B. T. Adler, L. de Alfaro, S. M. Mola-Velasco, P. Rosso, and
+A. G. West, ``Wikipedia vandalism detection: Combining natural language,
+metadata, and reputation features,'' in \textit{Proc. CICLing}, 2011,
+pp.~277--288.
+\bibitem{botometer} C. A. Davis, O. Varol, E. Ferrara, A. Flammini, and
+F. Menczer, ``BotOrNot: A system to evaluate social bots,'' in \textit{Proc.
+WWW Companion}, 2016, pp.~273--274.
+\bibitem{chu} Z. Chu, S. Gianvecchio, H. Wang, and S. Jajodia, ``Detecting
+automation of Twitter accounts: Are you a human, bot, or cyborg?''
+\textit{IEEE Trans. Dependable Secure Comput.}, vol.~9, no.~6,
+pp.~811--824, 2012.
+\bibitem{welser} H. T. Welser \textit{et al.}, ``Finding social roles in
+Wikipedia,'' in \textit{Proc. iConference}, 2011, pp.~122--129.
+\bibitem{yang} D. Yang, A. Halfaker, R. Kraut, and E. Hovy, ``Who does what:
+Editor role identification in Wikipedia,'' in \textit{Proc. ICWSM}, 2016.
+\bibitem{vews} S. Kumar, F. Spezzano, and V. S. Subrahmanian, ``VEWS: A
+Wikipedia vandal early warning system,'' in \textit{Proc. KDD}, 2015,
+pp.~607--616.
+\bibitem{rdd} M. Zaharia \textit{et al.}, ``Resilient distributed datasets: A
+fault-tolerant abstraction for in-memory cluster computing,'' in
+\textit{Proc. NSDI}, 2012.
+\bibitem{sparksql} M. Armbrust \textit{et al.}, ``Spark SQL: Relational data
+processing in Spark,'' in \textit{Proc. SIGMOD}, 2015, pp.~1383--1394.
+\bibitem{mllib} X. Meng \textit{et al.}, ``MLlib: Machine learning in Apache
+Spark,'' \textit{J. Mach. Learn. Res.}, vol.~17, no.~34, pp.~1--7, 2016.
+\bibitem{mapreduce} J. Dean and S. Ghemawat, ``MapReduce: Simplified data
+processing on large clusters,'' in \textit{Proc. OSDI}, 2004.
+\end{thebibliography}
+
+\end{document}
